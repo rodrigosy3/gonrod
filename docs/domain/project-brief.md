@@ -1,0 +1,102 @@
+# Project Brief y Discovery Cerrado - gonrod
+
+## 1. Visión, Problema y Usuarios
+- **Problema a resolver:** Centralizar el control diario de ventas, pedidos (en local, para llevar y por recoger), egresos variables, cuadre de caja (efectivo, caja chica, Yape y vueltos en Yape), stock por lotes FIFO de masas precocidas, stock de cajas e inventario extensible de ingredientes medibles (iniciando por queso) de la pizzería `gonrod`, reduciendo pérdidas por registros informales y habilitando consultas y registros asistidos por voz/chat mediante MCP desde cualquier cliente IA (Gemini, ChatGPT, Claude).
+- **Usuarios y Roles (RBAC estricto y trazable desde MVP):**
+  - **`OWNER` (dueña):** Control total; crea cuentas `OWNER` y roles inferiores; puede eliminar cualquier cuenta (incluida la propia) únicamente si permanece al menos un `OWNER` activo (candado transaccional).
+  - **`ADMIN` (administración técnica/remota):** Puede crear y editar únicamente roles inferiores (`CASHIER`, `WAITER`); prohibido eliminar cuentas o registros y prohibido modificar cuentas `OWNER`/`ADMIN`.
+  - **`CASHIER` (caja) y `WAITER` (toma de pedidos móvil):** Operación acotada según permisos, sin gestión de usuarios.
+  - **`CUSTOMER` (fases futuras):** Bloqueado en el MVP; reservado para un frontend independiente de clientes conectado a la misma API/BD (pedidos en línea y sincronización de mesas disponibles).
+  - **Trazabilidad obligatoria:** Toda mutación relevante registra autor, rol, canal (`PWA`/`MCP`), acción y detalle en `audit_logs`.
+- **Clasificación y plataforma:** Aplicación Web Progresiva (PWA) *responsive* instalable como app independiente en Windows (laptop con impresora térmica USB 58 mm) y Android (Samsung S24 FE), sincronizada en tiempo real vía WebSockets + Servidor MCP integrado (`gonrod-mcp`), evitando duplicar mantenimiento con una app nativa en el MVP.
+
+## 2. Alcance del MVP
+
+### Dentro del alcance (MVP)
+- **Catálogo normalizado de Pizzería e Inventario extensible de Ingredientes:**
+  - Tres tamaños fijos (`Personal` 4 porciones, `Mediana` 6 porciones, `Familiar` 8 porciones) vinculados 1:1 a tres tipos base de masa en `dough_stocks`.
+  - Variedades fijas de pizza (De la Casa, Americana, Hawaiana, Pepperoni, Mediterráneo, Tocino Funghi, Vegetariana, Margarita, Cusqueña), `Personalizada` (base obligatoria de salsa de tomate y queso + hasta 4 ingredientes máximo elegidos entre 15 opciones configuradas) y bebidas (sin consumo de masa ni control de stock en MVP).
+  - **Mitad y Mitad:** Soportada únicamente en tamaño `FAMILIAR`, cobrando el precio de la variedad más cara y descontando 1 masa familiar y 1 porción estándar de queso familiar.
+  - Precios específicos por combinación `(variedad, tamaño)` más modificadores: `Ingrediente extra (+S/ 2.00)` y `Queso extra (+S/ 5.00)`.
+  - Tablas normalizadas `ingredients` (distinguiendo opciones de receta base, `is_custom_option` e `is_extra_option`) y `pizza_ingredients`.
+  - **Inventario extensible de ingredientes (iniciando por Queso):** Soportado sobre `ingredients` (`tracks_stock`, `stock_unit` en gramos/unidades, `current_stock`, `min_stock_alert`, `notify_low_stock`) + `ingredient_size_standards` (consumo configurable por tamaño; ej. Queso Personal ~60 g, Mediana ~155 g, Familiar ~250 g, Queso extra +60 g). Permite registrar compras por moldes/pesos individuales (vía UI o MCP), activar alertas en nuevos ingredientes a futuro sin migraciones y realizar reconciliación rápida de peso físico; siempre no bloqueante.
+  - Pan al ajo de cortesía: indicador booleano opcional `includes_garlic_bread` (por defecto `false`) en el pedido.
+- **Gestión de pedidos, pagos diferidos, descuentos, consumo propio, reventa de anulados e impresión 58 mm (canal principal UI):**
+  - Toma rápida de pedidos de baja fricción en modalidades `DINE_IN` (mesa), `TAKEOUT` (para llevar), `PICKUP` (por recoger) e `INTERNAL_CONSUMPTION` (consumo propio/cortesía a `S/ 0.00`, excluido de ventas/caja pero descontando masa, queso y caja si aplica, mostrado separado en reportes).
+  - Separación de estados: **Estado operativo** (`PREPARING | READY | DELIVERED | CANCELLED`) y **Estado de pago** (`PENDING | PARTIAL | PAID`), soportando pagos al final, adelantos y pagos mixtos.
+  - Datos opcionales de cliente (`customer_name`, `customer_dni`) con autocompletado opcional vía **API Decolecta** (proxy en FastAPI + caché local `document_lookups` + timeout 3–4 s con *fallback* manual). Buscador rápido por `#ticket`.
+  - **Descuento global opcional:** `discount_amount` y `discount_reason` opcional (impreso en ticket como `Descuento global: -S/ X.XX`).
+  - **Anulaciones y pool de pizzas revendibles (`resellable_items`):** Al anular un pedido, por cada pizza se elige destino: (1) devolver masa/queso al stock (error antes de armar), (2) mover a pool revendible indicando estado de preparación (`UNBAKED` sin hornear / `BAKED` horneada) o (3) merma directa. Revender un ítem del pool lo vincula al nuevo pedido **sin descontar masa ni queso nuevamente**; si llega el cierre y sigue disponible, el reporte nocturno recuerda resolverlo.
+  - **Impresión 58 mm (notas internas sin validez tributaria, solo CSS `@media print`, sin WebUSB):** Priorizando impresora térmica USB en laptop con respaldo móvil Android. Dos tickets estandarizados: (1) Comanda de cocina sin precios (N° ticket, modalidad incluyendo `POR RECOGER`, nombre opcional, detalle/mitad-y-mitad/extras, pan al ajo y notas) y (2) Nota de cliente opcional/por recoger con detalle, descuento global, total y sello visible **`PAGADO`** o **`PENDIENTE DE PAGO`** (más saldo pendiente si hubo adelanto). Guardado en BD desacoplado de la impresión; si no se imprimió muestra indicador sutil "Sin imprimir" con botón de reimprimir.
+- **Control de stock FIFO de masas precocidas y stock dual de cajas:**
+  - **Lotes FIFO de masas (`dough_batches`):** Cada tanda registra fecha de producción, cantidad inicial/restante y vencimiento según `dough_shelf_life_days` (configurable en Ajustes). Descuento FIFO automático al vender. Al absorber un déficit negativo (`current_stock < 0`) donde `remaining_qty` queda en `0`, el lote se guarda directamente como `DEPLETED`. Ante lotes vencidos o abiertos en pausa, genera alerta accionable persistente sin descuento automático (la dueña decide descartar por merma o **conservar/extender** la fecha de vencimiento con registro auditado).
+  - **Política en stock cero (no bloqueante):** Permite stock negativo con badge sutil persistente en PWA (actualizado por WebSocket hasta regularizar `>= 0`) y recordatorios en Telegram cada 6–8 h dentro del horario operativo referencial `[reference_open_time, reference_close_time]` (pausados en Modo Pausa).
+  - **Cajas de pizza (por tamaño):** Stock entero con umbral mínimo de alerta (envíos Lima -> Chala) y log de movimientos (`RESTOCK`, `TAKEOUT_AUTO`, `SOLD_EXTRA`, `DAMAGED`). Precio de venta extra centralizado únicamente en `PRODUCT_VARIANTS.price` (sin duplicar en `BOX_STOCKS`). En `TAKEOUT`/`PICKUP` descuenta 1 caja a S/ 0 (opcional omitir); en `DINE_IN` solo si agregan el ítem cobrable `BOX_EXTRA`.
+- **Control de caja diaria, caja chica, métodos de pago, vueltos Yape, egresos y mermas:**
+  - Corte contable (`business_date`) configurable (`02:00 AM` `America/Lima` por defecto).
+  - Fondo fijo inicial de sencillo (`opening_cash_amount`, `S/ 50.00` por defecto en Ajustes): compartido por el negocio durante todo el `business_date`; una segunda apertura el mismo día hereda el fondo inicial sin duplicarlo (salvo ajuste manual explícito). Suma únicamente al efectivo físico esperado en cajón, nunca a las ventas.
+  - Métodos de pago: `CASH`, `YAPE` (agrupa Yape/Plin), `BANK_TRANSFER` y `CARD`, con columna de estado (`ACTIVE | VOIDED`) para excluir pagos anulados de toda agregación.
+  - Vuelto entregado por Yape en pagos en efectivo (`cash_received`, `change_via_yape` default `0`): prevalece la identidad `ingreso_fisico_neto = amount + change_via_yape` (validando `cash_received - amount - change_via_yape >= 0`).
+  - Registro ágil de gastos diarios variables (embutidos, insumos) desde UI o MCP, **tablero simple de cuadre diario** (ingresos por método de pago, Yapes pendientes de verificación, vueltos Yape, egresos y saldo neto) y log informativo de mermas (`waste_logs`, nunca restado dos veces de caja).
+- **Recordatorios de facturación/boletas:** Registro manual en UI o vía MCP (aprovechando caché/proxy Decolecta para DNI/RUC) de pedidos pendientes de emisión de boleta o factura electrónica para aparecer en el reporte diario como sugerencia accionable.
+- **Apertura/cierre manual, días no laborables, Modo Pausa y Ajustes:**
+  - Botón visible "Abrir tienda / Cerrar tienda" (no bloqueante para POS interno; servirá además como bandera de disponibilidad para la futura web de clientes) con historial real en `store_sessions` para futuras métricas de horarios promedio, disparo híbrido idempotente de reportes y autocierre `AUTO_TIMEOUT` (excluido de promedios futuros).
+  - Sección de Ajustes: horarios referenciales de apertura/cierre, ventana de espera tras cierre, días no laborables (ej. domingos inactivos salvo apertura manual), hora de corte contable, caja chica por defecto, vida útil de masas (`dough_shelf_life_days`), consumos estándar de ingredientes por tamaño, activación opcional y frecuencia de reportes automáticos (diario, nocturno, matutino o múltiples), gestión de tokens PAT e interruptor global MCP.
+  - Modo Pausa ("Cerrado temporalmente") sin fecha fin obligatoria (`started_at`, `ended_at = NULL` hasta reanudar): silencia reportes diarios, excluye fechas de estadísticas futuras y permite pedidos eventuales mostrando solo advertencia sutil para habilitar apertura.
+- **Servidor MCP propio (`gonrod-mcp`):**
+  - Canal secundario autenticado por PAT opaco revocable vinculado a `user_id`/rol + interruptor global ("Deshabilitar MCP").
+  - Mutaciones de dinero, stock o anulaciones exigen confirmación 100% dentro del chat IA (`elicitation` nativo + *fallback* `prepare_* -> confirm_action` con *cooldown* en servidor y consumo atómico de un solo uso vía `used_at`).
+  - Cambio de estado operativo (`READY` / `DELIVERED`): permitido directo únicamente si existe **una sola coincidencia exacta** con todos los datos/ítems mencionados dentro de los pedidos activos del turno; ante cualquier ambigüedad o coincidencia múltiple exige confirmación explícita.
+  - Herramientas clave: consultas de caja, stock (masas, cajas, queso/ingredientes) y reporte mensual (`get_monthly_report`), registro de pedidos/egresos/mermas/stock, recordatorios de boleta/factura y conciliación de pagos Yape (buscar pedidos por monto en `CASH`/sin verificar del `business_date` para reclasificar a `YAPE` verificado tras confirmación concisa).
+- **Reportes automáticos vía Telegram Bot y Reporte Mensual:**
+  - Telegram Bot estrictamente unidireccional e informativo (S/ 0) con idempotencia en `report_deliveries` para todos los tipos (`DAILY_SCHEDULED`, `MONTHLY_SUMMARY`, `NEGATIVE_STOCK_ALERT`, `DOUGH_EXPIRY_ALERT`, `LOW_BOX_ALERT`, `LOW_INGREDIENT_ALERT`). El reporte diario incluye ventas, efectivo esperado con caja chica, vueltos Yape, lista secuencial de Yapes por verificar, pedidos que quedaron `PENDING` de pago, pizzas en `resellable_items` sin vender, egresos, consumo propio, stock/lotes de masas, cajas/ingredientes bajos y recordatorios de boletas/facturas; más resumen mensual extendido el día 1 de cada mes.
+  - Vista dedicada de **Reporte Mensual** en PWA (cálculos deterministas en SQL, imprimible/exportable a PDF desde navegador). Sin bandeja de notificaciones in-app (solo badges sutiles de estado en tiempo real vía WebSocket).
+- **Autenticación y roles base:** Inicio de sesión seguro con RBAC trazable (`audit_logs`) y revocación por dispositivo desde el inicio.
+
+### Fuera del alcance (Fases futuras)
+- Facturación electrónica real directa a SUNAT (`SEE - Del Contribuyente` vía contenedor auxiliar Greenter o PSE), diferida a Fase 2 tras verificar régimen tributario con Clave SOL.
+- Generación de código QR en tickets 58 mm y lector/escáner de cámara QR en la PWA.
+- Frontend independiente para clientes externos (pedidos en línea y sincronización de mesas).
+- Atención automatizada a clientes por WhatsApp Business Cloud API + IA.
+- Integración directa de API de Gemini dentro del backend y pronóstico predictivo interanual de demanda.
+- Inventario exhaustivo de todos los insumos/embutidos/salsas por recetas/gramajes (en MVP solo aplican ingredientes habilitados explícitamente en Ajustes, iniciando por queso), delivery con recargo, control de stock de bebidas y control de stock de pan al ajo.
+- Generación de PDF en servidor, WebUSB ESC/POS y aplicación móvil nativa separada (Flutter).
+
+### Criterios de éxito del MVP
+- Registrar un pedido completo (incluyendo variedad/tamaño, extras, `Personalizada` o mitad-y-mitad familiar, y descuento FIFO de masa, queso y caja) desde la UI en menos de 3 interacciones para ítems estándar.
+- Cuadrar caja diaria (`efectivo esperado = caja chica + ventas en efectivo + vueltos dados por Yape - egresos en efectivo`; `saldo Yape = ventas por Yape - vueltos dados por Yape - egresos por Yape`) con integridad transaccional sin descuadres, excluyendo pagos `VOIDED`, `INTERNAL_CONSUMPTION` y `waste_logs`.
+- Registrar mutaciones críticas en `gonrod-mcp` exigiendo confirmación explícita atómica de un solo uso y aplicar `READY`/`DELIVERED` directo únicamente ante coincidencia exacta única.
+- Entregar automáticamente reportes y alertas por Telegram según los horarios y días laborables configurados en Ajustes sin envíos duplicados ni spam cada 60 s, respetando el Modo Pausa y cubriendo `AUTO_TIMEOUT`.
+- Reflejar cambios de pedidos, caja, sesión de tienda, pool revendible y badges sutiles de stock en vivo entre laptop y móvil mediante WebSockets autenticados sin JWT en URL.
+- Ejecutar respaldos nocturnos cifrados en Google Drive con retención rotativa de 10 copias y restauración verificada.
+
+## 3. Decisiones de Arquitectura Macro y Stack (C > B > A)
+- **Estilo arquitectónico:** Monolito Modular (un único servicio backend que agrupa API REST, servidor MCP, WebSockets nativos y *scheduler* en memoria con restricción operativa `--workers 1` en Uvicorn durante el MVP) desplegado con Docker Compose. El futuro módulo de facturación SUNAT queda desacoplado a nivel de dominio.
+- **Stack seleccionado:**
+  - **Backend + MCP + Tiempo Real:** Python + FastAPI + FastMCP + WebSockets nativos + proxy HTTP hacia Decolecta. Elegido por madurez del ecosistema MCP (C), bajo consumo de RAM en VPS gratuito (B) y conocimiento previo (A).
+  - **Frontend / UI:** React + Vite + Tailwind CSS + `vite-plugin-pwa` (instalable en Windows y Android). Interfaz ligera con caché de catálogo y cola local simple en IndexedDB solo para borradores ante cortes breves de red (enfoque *online-first* con contingencia pragmática).
+  - **Base de datos:** PostgreSQL en Docker + migraciones versionadas con Alembic. Garantiza integridad ACID para caja, stock FIFO e ingredientes, y soporta concurrencia futura.
+- **Trade-offs asumidos:**
+  - Se sacrifica tipado estático en compilación en backend (frente a Java) a cambio de menor consumo de RAM y velocidad de integración con FastMCP; se mitiga con validación estricta en Pydantic y pruebas automatizadas.
+  - Se usa Telegram Bot (saliente informativo) en lugar de WhatsApp para reportes internos a fin de mantener costo operativo S/ 0 real, evitar un segundo chip dedicado, evitar cobros por plantillas de utilidad de Meta y eliminar riesgo de baneo en clientes no oficiales.
+  - Se evita Redis para WebSockets y *scheduler* en el MVP asumiendo `--workers 1` en Uvicorn (suficiente para 2–4 usuarios concurrentes); si escala horizontalmente en el futuro, se externalizan a Redis/worker dedicado.
+
+## 4. Seguridad Base y Datos (Alto Nivel)
+- **Entidades principales:** `USERS`, `REFRESH_TOKENS`, `MCP_API_TOKENS`, `MCP_PENDING_ACTIONS`, `AUDIT_LOGS`, `BUSINESS_SETTINGS`, `REPORT_SCHEDULES`, `STORE_SESSIONS`, `STORE_PAUSES`, `DOUGH_STOCKS`, `DOUGH_BATCHES`, `DOUGH_MOVEMENTS`, `BOX_STOCKS`, `BOX_MOVEMENTS`, `PRODUCTS`, `PRODUCT_VARIANTS`, `INGREDIENTS` (con campos extensibles de stock), `INGREDIENT_SIZE_STANDARDS`, `INGREDIENT_MOVEMENTS`, `PIZZA_INGREDIENTS`, `DOCUMENT_LOOKUPS`, `ORDERS`, `ORDER_ITEMS`, `ORDER_ITEM_INGREDIENTS`, `RESELLABLE_ITEMS`, `PAYMENTS`, `EXPENSES`, `WASTE_LOGS`, `INVOICE_REMINDERS` y `REPORT_DELIVERIES`.
+- **Autenticación y autorización:**
+  - **PWA:** Access Token JWT de **60 minutos** en memoria + Refresh Token rotativo de larga duración almacenado en BD y entregado en cookie `HttpOnly` para sesión continua sin relogin frecuente y revocación inmediata por dispositivo (prohibido JWT indefinido).
+  - **WebSockets (`/ws`):** Ticket efímero de un solo uso (`POST /api/v1/auth/ws-ticket`, TTL ~30 s en memoria) o autenticación en el primer mensaje sobre WSS; estrictamente prohibido enviar JWT en query string.
+  - **MCP:** Personal Access Token opaco (`gonrod_pat_...`) almacenado como hash SHA-256 en `mcp_api_tokens`, vinculado a `user_id`/rol, mostrado una única vez al crearse, con trazabilidad (`last_used_at`), revocación en 1 clic e interruptor global ("Deshabilitar MCP").
+  - **RBAC:** Reglas estrictas para `OWNER`, `ADMIN`, `CASHIER`, `WAITER` y bloqueo total de `CUSTOMER` en MVP, con trazabilidad obligatoria en `audit_logs`.
+- **Riesgos críticos a mitigar:**
+  - Auto-confirmación o mutaciones duplicadas por LLM en MCP (mitigado con `elicitation` nativo + *fallback* `prepare_* -> confirm_action` con *cooldown* en servidor y consumo atómico de un solo uso vía `used_at`).
+  - Descuadres de stock FIFO, ingredientes, cajas o caja diaria ante fallos parciales o reventa de anulados (mitigado con transacciones atómicas con *rollback* y tabla `resellable_items`).
+  - Exposición de JWT en logs HTTP/Caddy (mitigado con ticket efímero en `/ws`).
+  - Doble conteo de gastos en consumo propio o mermas (mitigado separando `INTERNAL_CONSUMPTION` a S/ 0 y `waste_logs` informativos de los flujos de dinero).
+  - Exposición de secretos en repositorio o contenedores (mitigado con `.env.example` y política estricta de `AGENTS.md`).
+
+## 5. UX/UI, Despliegue y Estándares de Ingeniería (SDLC)
+- **Lineamientos UX/UI:** Máxima intuitividad y baja fricción operativa (evitar pantallas densas tipo ERP). Tema claro limpio por defecto con alternador opcional a tema oscuro, colores amigables y alto contraste (sistema de diseño detallado a definir con el rol `frontend-ui`). Botón prominente de "Abrir tienda / Cerrar tienda", vista dedicada de Ajustes y vista de Reporte Mensual; alertas de stock negativo y Modo Pausa mostradas únicamente como badges sutiles no invasivos (sin bandeja de notificaciones).
+- **Estrategia de despliegue y entornos:** VPS Oracle Cloud Free Tier + Docker Compose + Caddy (reverse proxy con HTTPS automático vía Let's Encrypt; requiere dominio propio o subdominio gratuito como DuckDNS). Costo objetivo MVP: S/ 0. CI ligero en GitHub Actions (linters, `pytest` y build de Vite en PRs hacia `dev`) + despliegue manual controlado por SSH/`docker compose pull`.
+- **Estrategia de pruebas y observabilidad:** Pruebas unitarias en lógica de negocio crítica (FIFO + absorción de déficit, consumo de queso/ingredientes, cuadre de caja con caja chica/vuelto Yape, `resellable_items`, RBAC/auditoría, idempotencia de *scheduler* y MCP), pruebas de integración en contratos API/BD y pruebas E2E exclusivamente para el flujo crítico (`login -> pedido -> descuento de stock/caja -> cuadre de caja`). Logs estructurados por `stdout`/`stderr` y endpoint `/health`. Respaldos automáticos diarios nocturnos (`pg_dump` comprimido y cifrado) subidos vía `rclone` a Google Drive con retención rotativa de 10 copias.
+- **Plan de documentación y manuales:** `README.md` operativo/instalación y **Runbook de contingencia** (`docs/architecture/runbook.md`: restauración de backups, caída de servidor/red y rotación de secretos) con permisos ampliados en `devops.md`, contexto de dominio para agentes (`docs/domain/`), catálogo de referencia humana fuera de hidratación (`docs/reference/tech-stack.md`) y ADRs en `docs/adr/`. No se requiere manual rápido de usuario final en esta etapa.
