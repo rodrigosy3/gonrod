@@ -1,7 +1,7 @@
 # Estado del Proyecto — gonrod
 
 ## Fase Actual
-- **Fase:** Arquitectura Fase 2 (Congelamiento de Contratos) cerrada -> Listo para Ejecución de Implementación por Roles (`docs/handoffs/01` al `10`).
+- **Fase:** Ejecución de Implementación por Roles en curso — Handoff `01` completado en rama `feature/01-core-auth-store` (siguiente en cola: Handoff `02`).
 
 ## Decisiones Cerradas y ADRs Congelados
 - **Discovery y Dominio:** Cerrados en `docs/domain/project-brief.md` y gobernanza de herramientas en `docs/domain/skills-and-mcp-plan.md`.
@@ -13,7 +13,7 @@
 - **`ADR-006` (`docs/adr/006-realtime-pwa-and-css-thermal-printing.md`):** PWA instalable (Windows y Android) sincronizada por WebSockets, contingencia ligera de borradores en IndexedDB con `client_operation_id` e impresión térmica 58 mm exclusiva por CSS `@media print` (Comanda de Cocina sin precios y Nota de Cliente con descuento global y sello `PAGADO` / `PENDIENTE DE PAGO`; sin WebUSB ni QR en MVP).
 
 ## Cola de Tareas Pendientes (Handoffs Atómicos)
-- [ ] **01** — `docs/handoffs/01-backend-core-auth-and-store.md` (`backend`): Fundación backend, migración `0001`, Auth tri-canal, ticket `/ws`, RBAC, `audit_logs` y estado/ajustes de tienda.
+- [x] **01** — `docs/handoffs/01-backend-core-auth-and-store.md` (`backend`): Fundación backend, migración `0001`, Auth tri-canal, ticket `/ws`, RBAC, `audit_logs` y estado/ajustes de tienda.
 - [ ] **02** — `docs/handoffs/02-backend-catalog-inventory-and-lookup.md` (`backend`): Migración `0002` + *seed*, catálogo normalizado, FIFO masas, cajas, queso en gramos, `waste_logs` y `LookupService` (Decolecta).
 - [ ] **03** — `docs/handoffs/03-backend-orders-cash-and-reminders.md` (`backend`): Migración `0003`, pedidos (`DINE_IN`/`TAKEOUT`/`PICKUP`/`INTERNAL_CONSUMPTION`), Mitad y Mitad, `resellable_items` unitario, caja diaria por `payments.business_date` y recordatorios SUNAT.
 - [ ] **04** — `docs/handoffs/04-backend-reporting-scheduler-and-telegram.md` (`backend`): Migración `0004`, reportes SQL deterministas diario/mensual, *scheduler* idempotente de 6 tipos y cliente Telegram saliente.
@@ -23,3 +23,10 @@
 - [ ] **08** — `docs/handoffs/08-frontend-cash-inventory-reports-and-settings.md` (`frontend-ui`): Cuadre diario/Yape, inventario FIFO/queso/cajas/mermas, recordatorios, Reporte Mensual imprimible A4 y Ajustes RBAC/PATs/auditoría.
 - [ ] **09** — `docs/handoffs/09-devops-containers-deploy-and-backups.md` (`devops`): `Dockerfile*` (`--workers 1`), Docker Compose local/prod, Caddy HTTPS, backups cifrados `rclone` (10 copias), CI opcional, `README.md` y `docs/architecture/runbook.md`.
 - [ ] **10** — `docs/handoffs/10-qa-integration-e2e-and-appsec.md` (`qa-auditor`): Auditoría adversarial, pruebas de integración PostgreSQL, flujo crítico E2E y compuerta AppSec.
+
+## Notas de Implementación Acumuladas
+- **Handoff 01 (`feature/01-core-auth-store`):**
+  - Fundación `backend/` (`pyproject.toml`, `alembic.ini`) + migración `0001_core_auth_audit_store` con las 9 tablas base, índices únicos parciales (`uq_users_username_active`, `uq_store_sessions_single_open`, `uq_store_pauses_single_active`), `CHECK` constraints y *seeds* iniciales (`business_settings`, `report_schedules`).
+  - Se incorporó `tzdata` en dependencias de producción y en `docs/reference/tech-stack.md` para garantizar disponibilidad de la base IANA (`America/Lima`) en `zoneinfo` sobre entornos Windows y contenedores mínimos.
+  - `POST /api/v1/mcp-tokens` soporta campo opcional `"user_id"`: `OWNER` puede emitir PATs propios o delegados hacia roles subordinados activos (`ADMIN`, `CASHIER`, `WAITER`); `ADMIN` queda restringido a emisión sobre su propia cuenta (`403` en otro caso).
+  - Verificación ejecutada: `ruff check backend tests migrations` limpio, `pytest tests/unit` con 14 pruebas aprobadas y compilación DDL `alembic -c backend/alembic.ini upgrade head --sql` validada (pendiente ejecución contra instancia PostgreSQL viva cuando el servicio local/contenedor esté levantado).

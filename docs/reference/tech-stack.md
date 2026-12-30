@@ -46,6 +46,30 @@
 - **Documentación oficial:** [Decolecta](https://decolecta.com/)
 </details>
 
+<details>
+<summary><strong>PyJWT + pwdlib[argon2]</strong> — Tokens de acceso y hashing de contraseñas</summary>
+
+- **Qué es:** `PyJWT` firma y verifica JSON Web Tokens según RFC 7519; `pwdlib[argon2]` (sobre `argon2-cffi`) aplica hashing criptográfico Argon2id a contraseñas.
+- **Propósito en gonrod:** Emitir Access Tokens JWT de 60 minutos para la PWA y almacenar hashes seguros de credenciales de usuario compatibles con Python moderno.
+- **Documentación oficial:** [PyJWT](https://pyjwt.readthedocs.io/) | [pwdlib](https://frankie567.github.io/pwdlib/)
+</details>
+
+<details>
+<summary><strong>pydantic-settings + httpx + tzdata</strong> — Configuración tipada, cliente HTTP asíncrono y zonas IANA</summary>
+
+- **Qué es:** `pydantic-settings` valida variables de entorno; `httpx` realiza peticiones HTTP asíncronas con timeouts estrictos; `tzdata` provee la base de zonas horarias IANA oficial (PEP 615) en entornos como Windows o contenedores mínimos.
+- **Propósito en gonrod:** Cargar configuración segura al arranque, integrar APIs salientes (Decolecta, Telegram) sin bloquear el *event loop* y garantizar el cálculo determinista de `business_date` en `America/Lima`.
+- **Documentación oficial:** [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | [HTTPX](https://www.python-httpx.org/) | [tzdata](https://tzdata.readthedocs.io/)
+</details>
+
+<details>
+<summary><strong>pytest + pytest-asyncio + Ruff</strong> — Pruebas automatizadas y análisis estático Python</summary>
+
+- **Qué es:** `pytest` y `pytest-asyncio` ejecutan pruebas unitarias e integración asíncronas; `ruff` verifica estilo, tipado de imports y errores estáticos.
+- **Propósito en gonrod:** Validar reglas críticas (RBAC, tickets WebSocket, cálculo de fechas operativas, contabilidad e inventario) y mantener calidad uniforme de código en `backend/` y `tests/`.
+- **Documentación oficial:** [pytest](https://docs.pytest.org/) | [Ruff](https://docs.astral.sh/ruff/)
+</details>
+
 ---
 
 ## 2. Base de Datos y Persistencia
@@ -67,11 +91,11 @@
 </details>
 
 <details>
-<summary><strong>SQLAlchemy (ORM / Core)</strong> — Capa de acceso a datos en Python</summary>
+<summary><strong>SQLAlchemy (ORM / Core) + asyncpg</strong> — Capa de acceso a datos asíncrona en Python</summary>
 
-- **Qué es:** Librería estándar en Python para mapear tablas relacionales, construir consultas seguras parametrizadas y manejar transacciones con *rollback*.
-- **Propósito en gonrod:** Implementa la capa `Repository` del monolito evitando SQL concatenado y garantizando integridad transaccional.
-- **Documentación oficial:** [SQLAlchemy Docs](https://docs.sqlalchemy.org/)
+- **Qué es:** `SQLAlchemy` mapea tablas relacionales, construye consultas parametrizadas y gestiona transacciones con *rollback*; `asyncpg` es el driver binario asíncrono de alto rendimiento para PostgreSQL.
+- **Propósito en gonrod:** Implementa la capa `Repository` del monolito sobre `AsyncSession` evitando SQL concatenado y garantizando bloqueos pesimistas (`FOR UPDATE`) e integridad transaccional.
+- **Documentación oficial:** [SQLAlchemy Docs](https://docs.sqlalchemy.org/) | [asyncpg Docs](https://magicstack.github.io/asyncpg/)
 </details>
 
 ---

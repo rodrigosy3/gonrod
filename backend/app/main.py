@@ -1,0 +1,114 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, WebSocket, status
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.database import (
+    check_database_connection,
+    dispose_engine,
+    get_db_session,
+    get_session_factory,
+)
+from app.core.exceptions import ServiceUnavailableError, register_exception_handlers
+from app.core.logging import configure_logging
+from app.modules.audit.router import router as audit_router
+from app.modules.auth.router import router as auth_router
+from app.modules.auth.service import AuthService
+from app.modules.store.router import router as store_router
+from app.realtime.ws_manager import handle_websocket_connection
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    if (
+        not getattr(application.state, "skip_bootstrap", False)
+        and (settings.bootstrap_owner_username or "").strip()
+        and settings.bootstrap_owner_password
+    ):
+        factory = get_session_factory()
+        try:
+            async with factory() as session:
+                auth_service = AuthService(session, settings=settings)
+                await auth_service.bootstrap_initial_owner()
+        except Exception:
+            logger.exception("Failed to execute initial OWNER bootstrap during startup.")
+            raise
+
+    yield
+    await dispose_engine()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    application = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.app_cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(application)
+
+    @application.get("/api/v1/health", status_code=status.HTTP_200_OK, tags=["health"])
+    async def health_check(
+        session: Annotated[AsyncSession, Depends(get_db_session)],
+    ) -> dict[str, str]:
+        try:
+            is_ok = await check_database_connection(session)
+        except Exception as exc:
+            logger.exception("Database connectivity probe (SELECT 1) failed.")
+            raise ServiceUnavailableError(
+                "No se pudo conectar con la base de datos.",
+                details={"db": "disconnected"},
+            ) from exc
+
+        if not is_ok:
+            raise ServiceUnavailableError(
+                "Respuesta inesperada de la base de datos.",
+                details={"db": "disconnected"},
+            )
+        return {"status": "ok", "db": "connected"}
+
+    @application.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket) -> None:
+        checker = getattr(application.state, "ws_user_active_checker", None)
+        if checker is None:
+            factory = get_session_factory()
+
+            async def _db_user_checker(user_id: UUID) -> bool:
+                async with factory() as session:
+                    service = AuthService(session)
+                    return await service.is_user_active_for_ws(user_id)
+
+            checker = _db_user_checker
+
+        await handle_websocket_connection(websocket, is_user_active=checker)
+
+    application.include_router(auth_router)
+    application.include_router(store_router)
+    application.include_router(audit_router)
+
+    return application
+
+
+app = create_app()
