@@ -17,3 +17,5 @@ frontend/dist/
 # Sistema / IDE
 .DS_Store
 Thumbs.db
+
+*.egg-info/
