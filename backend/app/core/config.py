@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     bootstrap_owner_password: str | None = None
     bootstrap_owner_full_name: str = "Propietario Principal"
 
+    # DECOLECTA
+    decolecta_api_base_url: str = "https://api.decolecta.com/v1"
+    decolecta_api_token: str | None = None
+    decolecta_timeout_seconds: float = 3.5
+    document_cache_ttl_days: int = 90
+
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
