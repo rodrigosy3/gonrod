@@ -27,6 +27,8 @@ from app.modules.inventory.router import router as inventory_router
 from app.modules.lookup.router import router as lookup_router
 from app.modules.orders.router import resellables_router
 from app.modules.orders.router import router as orders_router
+from app.modules.reporting.router import router as reporting_router
+from app.modules.reporting.scheduler import ReportingScheduler
 from app.modules.store.router import router as store_router
 from app.realtime.ws_manager import handle_websocket_connection
 
@@ -52,8 +54,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             logger.exception("Failed to execute initial OWNER bootstrap during startup.")
             raise
 
-    yield
-    await dispose_engine()
+    scheduler: ReportingScheduler | None = None
+    if not getattr(application.state, "skip_scheduler", False):
+        scheduler = ReportingScheduler(get_session_factory(), app_settings=settings)
+        scheduler.start()
+        application.state.reporting_scheduler = scheduler
+
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            await scheduler.stop()
+        await dispose_engine()
 
 
 def create_app() -> FastAPI:
@@ -121,6 +133,7 @@ def create_app() -> FastAPI:
     application.include_router(resellables_router)
     application.include_router(cash_router)
     application.include_router(billing_reminders_router)
+    application.include_router(reporting_router)
 
     return application
 
