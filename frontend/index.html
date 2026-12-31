@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#881337" />
+    <meta name="description" content="Sistema operativo POS, caja e inventario en tiempo real para pizzería gonrod." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>gonrod — Pizzería</title>
+    <script>
+      (function () {
+        try {
+          if (window.localStorage.getItem('gonrod_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (_err) {
+          // Storage disabled; fall back to default clean light theme
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-canvas text-ink antialiased selection:bg-primary-soft selection:text-primary-ink">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

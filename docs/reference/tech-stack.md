@@ -103,19 +103,35 @@
 ## 3. Frontend y PWA
 
 <details>
-<summary><strong>React + Vite</strong> — Interfaz web y empaquetador</summary>
+<summary><strong>React + Vite + TypeScript</strong> — Interfaz web, tipado estático y empaquetador</summary>
 
-- **Qué es:** React construye interfaces basadas en componentes; Vite es el servidor de desarrollo rápido y empaquetador de producción.
-- **Propósito en gonrod:** Interfaz única *responsive* para laptop y móvil enfocada en baja fricción operativa.
-- **Documentación oficial:** [React](https://react.dev/) | [Vite](https://vite.dev/)
+- **Qué es:** React construye interfaces basadas en componentes; TypeScript aporta verificación estática de tipos alineada a los DTOs del backend; Vite es el servidor de desarrollo rápido y empaquetador de producción.
+- **Propósito en gonrod:** Interfaz única *responsive* para laptop y móvil enfocada en baja fricción operativa con contratos tipados frente a la API FastAPI.
+- **Documentación oficial:** [React](https://react.dev/) | [Vite](https://vite.dev/) | [TypeScript](https://www.typescriptlang.org/)
+</details>
+
+<details>
+<summary><strong>React Router (`react-router-dom`)</strong> — Enrutamiento SPA y guardias RBAC</summary>
+
+- **Qué es:** Librería estándar de enrutamiento declarativo en React para navegación del lado cliente, rutas anidadas y redirecciones.
+- **Propósito en gonrod:** Gestiona rutas protegidas por rol (`OWNER`, `ADMIN`, `CASHIER`, `WAITER`), redirección limpia tras autenticación y navegación del *App Shell* entre escritorio y móvil.
+- **Documentación oficial:** [React Router Docs](https://reactrouter.com/)
 </details>
 
 <details>
 <summary><strong>Tailwind CSS</strong> — Sistema de estilos utilitario</summary>
 
 - **Qué es:** Framework CSS basado en clases utilitarias que facilita consistencia visual y soporte nativo para tema claro y tema oscuro.
-- **Propósito en gonrod:** Construir una interfaz limpia, legible y sobria con alternador de tema claro/oscuro.
+- **Propósito en gonrod:** Construir una interfaz limpia, legible y sobria con alternador de tema claro/oscuro y soporte CSS `@media print`.
 - **Documentación oficial:** [Tailwind CSS Docs](https://tailwindcss.com/docs)
+</details>
+
+<details>
+<summary><strong>Lucide React (`lucide-react`)</strong> — Iconografía SVG con tree-shaking</summary>
+
+- **Qué es:** Colección de iconos SVG accesibles y ligeros para React donde el empaquetador incluye únicamente los iconos importados.
+- **Propósito en gonrod:** Provee iconografía consistente y de alto contraste en el *App Shell*, indicadores de estado en vivo, tema claro/oscuro y controles táctiles sin cargar fuentes de iconos externas.
+- **Documentación oficial:** [Lucide Docs](https://lucide.dev/)
 </details>
 
 <details>
@@ -124,6 +140,14 @@
 - **Qué es:** Plugin que genera el manifiesto y *Service Worker* necesarios para instalar la web como app en escritorio y Android.
 - **Propósito en gonrod:** Permite instalar `gonrod` en la pantalla de inicio del celular/laptop y mantener caché de interfaz y borradores locales breves si cae el internet.
 - **Documentación oficial:** [Vite PWA](https://vite-pwa-org.netlify.app/)
+</details>
+
+<details>
+<summary><strong>Vitest + Testing Library + jsdom</strong> — Pruebas automatizadas de componentes UI</summary>
+
+- **Qué es:** `Vitest` es el ejecutor de pruebas nativo de Vite; `@testing-library/react`, `@testing-library/jest-dom` y `@testing-library/user-event` validan interfaces desde la perspectiva real del usuario y accesibilidad sobre un DOM simulado por `jsdom`.
+- **Propósito en gonrod:** Verificar flujos de autenticación en memoria, clientes HTTP/WebSocket por ticket, filtrado RBAC, accesibilidad de formularios/modales y los 4 estados obligatorios de interfaz en `tests/ui/`.
+- **Documentación oficial:** [Vitest](https://vitest.dev/) | [Testing Library](https://testing-library.com/docs/react-testing-library/intro/)
 </details>
 
 ---

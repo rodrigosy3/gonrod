@@ -78,3 +78,23 @@ Antes de responder o ejecutar la primera orden técnica:
   - Frontend PWA: `npm --prefix frontend run build`, `npm --prefix frontend test`
   - Infraestructura y QA: `docker compose config`, `pytest tests/integration`
 - **Mapa de documentación:** `docs/STATE.md`, `docs/domain/project-brief.md`, `docs/domain/skills-and-mcp-plan.md`, `docs/architecture/runbook.md`, `docs/adr/` (`001`–`006`), `docs/handoffs/` (`01`–`10`) *(Referencia humana fuera de hidratación: `docs/reference/tech-stack.md`)*
+
+## 10. Sistema de Diseño / UI
+
+Lineamientos visuales y ergonómicos aprobados para la PWA (`frontend/`), obligatorios en todos los *handoffs* de interfaz (`06`, `07` y `08`):
+
+- **Identidad y Paleta (*Horno Artesanal Limpio — Rojo Vino*):**
+  - **Tema claro (predeterminado):** lienzo piedra cálida `#FAFAF9`, superficies/tarjetas `#FFFFFF`, superficie sutil `#F5F5F4`, bordes `#E7E5E4`, texto principal `#1C1917`, texto secundario `#57534E`, **acento primario rojo vino `#881337`** (hover `#6E0F2C`, tinte suave `#FFF1F2`), éxito/tienda abierta `#15803D` (`#F0FDF4`), advertencia/Modo Pausa `#B45309` (`#FFFBEB`), error/stock negativo `#DC2626` (`#FEF2F2`), auxiliar Yape `#7E22CE` (`#FAF5FF`).
+  - **Tema oscuro (opcional con alternador, persistiendo solo la preferencia visual `gonrod_theme` en `localStorage`):** lienzo grafito cálido `#141210`, superficies `#1E1B18`, superficie sutil `#292524`, bordes `#332E2A`, texto principal `#F5F5F4`, texto secundario `#A8A29E`, botón primario sólido `#9F1239` (hover `#BE123C`, texto `#FFFFFF`), texto/acento de enlace `#FDA4AF`, tinte suave `rgba(159, 18, 57, 0.22)`, éxito `#4ADE80`, advertencia `#FBBF24`, error `#F87171`, auxiliar Yape `#C084FC`.
+- **Tipografía (0 KB de red, arranque instantáneo offline):**
+  - UI general: pila nativa `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
+  - Montos, cantidades y métricas: `font-variant-numeric: tabular-nums` obligatorio.
+  - Códigos `#ticket` y vista/impresión térmica 58 mm: `ui-monospace, Consolas, "Cascadia Mono", monospace`.
+- **Densidad y Geometría (*Compacta Operativa*):**
+  - Escritorio (`>= 1024px`): controles interactivos de `36–40px` de altura para maximizar densidad útil sin desplazamiento en 1366×768.
+  - Móvil (`< 1024px`): objetivos táctiles mínimos de `44px × 44px` para operación con una mano en Android.
+  - Elevación plana mediante bordes de `1px` y radios moderados (`8–10px`), evitando sombras pesadas o ruido visual tipo ERP.
+- ***Layout* Base (*Híbrido Adaptativo*):**
+  - Escritorio: barra lateral izquierda colapsable (`240px` / `68px`) filtrada por rol RBAC + cabecera compacta (`56px`) con fecha operativa, estado WebSocket en vivo, *badges* sutiles (Modo Pausa y alertas de stock), alternador de tema y botón prominente **"Abrir tienda / Cerrar tienda"**.
+  - Móvil: cabecera compacta con estado/badges y botón Abrir/Cerrar + barra de navegación inferior fija con accesos principales del rol y cajón accesible **"Más"** para secciones secundarias.
+  - Prohibido agregar campana o bandeja acumulada de notificaciones; solo *badges* sutiles sincronizados en tiempo real.
