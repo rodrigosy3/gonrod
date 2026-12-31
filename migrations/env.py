@@ -12,6 +12,7 @@ from app.modules.catalog import models as catalog_models
 from app.modules.inventory import models as inventory_models
 from app.modules.lookup import models as lookup_models
 from app.modules.orders import models as orders_models
+from app.modules.reporting import models as reporting_models
 from app.modules.store import models as store_models
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
@@ -26,6 +27,7 @@ _REGISTERED_MODEL_MODULES = (
     inventory_models,
     lookup_models,
     orders_models,
+    reporting_models,
     store_models,
 )
 

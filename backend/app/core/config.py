@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     decolecta_timeout_seconds: float = 3.5
     document_cache_ttl_days: int = 90
 
+    # TELEGRAM
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+    telegram_timeout_seconds: float = 10.0
+
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
