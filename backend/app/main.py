@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, WebSocket, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.routing import Route
 
 from app.core.config import get_settings
 from app.core.database import (
@@ -17,6 +18,7 @@ from app.core.database import (
 )
 from app.core.exceptions import ServiceUnavailableError, register_exception_handlers
 from app.core.logging import configure_logging
+from app.mcp_server.server import create_mcp_asgi_app
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.service import AuthService
@@ -60,8 +62,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         scheduler.start()
         application.state.reporting_scheduler = scheduler
 
+    mcp_http_app = getattr(application.state, "mcp_http_app", None)
     try:
-        yield
+        if mcp_http_app is not None:
+            async with mcp_http_app.lifespan(mcp_http_app):
+                yield
+        else:
+            yield
     finally:
         if scheduler is not None:
             await scheduler.stop()
@@ -134,6 +141,13 @@ def create_app() -> FastAPI:
     application.include_router(cash_router)
     application.include_router(billing_reminders_router)
     application.include_router(reporting_router)
+
+    mcp_protected_app, mcp_http_app = create_mcp_asgi_app(application)
+    application.state.mcp_http_app = mcp_http_app
+    application.router.routes.append(
+        Route("/mcp", endpoint=mcp_protected_app, include_in_schema=False)
+    )
+    application.mount("/mcp", mcp_protected_app)
 
     return application
 
