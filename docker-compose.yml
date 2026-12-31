@@ -1,0 +1,76 @@
+# ==============================================================================
+# docker-compose.yml — Entorno Local de Desarrollo y Validacion QA
+# ==============================================================================
+# PostgreSQL queda aislado en 127.0.0.1:5432 para pruebas locales/integracion.
+# El backend corre estrictamente con --workers 1 (ADR-001).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gonrod}
+      POSTGRES_USER: ${POSTGRES_USER:-gonrod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_db_password}
+      TZ: ${BACKUP_TIMEZONE:-America/Lima}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - gonrod_pgdata_local:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gonrod} -d ${POSTGRES_DB:-gonrod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - gonrod_local
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Sobrescribe host de BD al servicio interno de Compose
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gonrod}:${POSTGRES_PASSWORD:-change_me_db_password}@postgres:5432/${POSTGRES_DB:-gonrod}
+      APP_ENV: ${APP_ENV:-development}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+    # Recordatorio ADR-001: mantener siempre --workers 1 mientras WS y scheduler vivan en memoria
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - gonrod_local
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_WS_URL: ${VITE_WS_URL:-/ws}
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
+    restart: unless-stopped
+    environment:
+      # En local se sirve HTTP directo en puerto 80 del contenedor (mapeado a 127.0.0.1:8080)
+      APP_DOMAIN: ":80"
+    ports:
+      - "127.0.0.1:${CADDY_LOCAL_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - gonrod_local
+
+volumes:
+  gonrod_pgdata_local:
+
+networks:
+  gonrod_local:
+    driver: bridge

@@ -1,0 +1,63 @@
+# ==============================================================================
+# Caddyfile — Reverse Proxy HTTPS, WebSockets, FastMCP (/mcp) y PWA
+# ==============================================================================
+# Dominio parametrizado por APP_DOMAIN (ej. gonrod.duckdns.org o :80 en local).
+
+{$APP_DOMAIN:localhost} {
+	# Logs estructurados en stdout con sanitizacion estricta de credenciales y tickets WS
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri_query delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+
+	# Encabezados de seguridad HTTP obligatorios
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# 1. API REST del monolito modular
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# 2. Canal WebSocket autenticado por ticket efimero (query sanitizada en logs)
+	handle /ws* {
+		reverse_proxy backend:8000
+	}
+
+	# 3. Servidor FastMCP (flush_interval -1 indispensable para SSE / Streamable HTTP)
+	handle /mcp* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	# 4. Estaticos compilados de la PWA (empaquetados en /srv/pwa dentro de la imagen)
+	handle {
+		root * /srv/pwa
+		encode zstd gzip
+
+		# Activos con hash inmutable generados por Vite
+		@immutable_assets path /assets/*
+		header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+
+		# Entrada principal, Service Worker y manifiesto PWA sin cache persistente
+		@pwa_nocache path / /index.html /sw.js /manifest.webmanifest
+		header @pwa_nocache Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

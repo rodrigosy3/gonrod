@@ -1,0 +1,89 @@
+# ==============================================================================
+# docker-compose.prod.yml — Produccion en VPS Oracle Cloud Free Tier
+# ==============================================================================
+# - PostgreSQL y backend NO exponen puertos al host (solo red interna Docker).
+# - Caddy sirve HTTPS automatico (Let's Encrypt) y estaticos PWA empaquetados en
+#   la imagen sin volumenes compartidos para /srv/pwa.
+# - Backend ejecutado estrictamente con --workers 1 (ADR-001).
+# - Observabilidad: HEALTHCHECK activo y rotacion de logs JSON en todos los servicios.
+
+x-json-logging: &json-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gonrod}
+      POSTGRES_USER: ${POSTGRES_USER:-gonrod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      TZ: ${BACKUP_TIMEZONE:-America/Lima}
+    volumes:
+      - gonrod_pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gonrod} -d ${POSTGRES_DB:-gonrod}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *json-logging
+    networks:
+      - gonrod_internal
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gonrod}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@postgres:5432/${POSTGRES_DB:-gonrod}
+      APP_ENV: production
+      REFRESH_COOKIE_SECURE: "true"
+    # Recordatorio ADR-001: mantener siempre --workers 1 mientras WS y scheduler vivan en memoria
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *json-logging
+    networks:
+      - gonrod_internal
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_WS_URL: ${VITE_WS_URL:-/ws}
+        VITE_USE_MOCKS: "false"
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Define APP_DOMAIN en .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - gonrod_caddy_data:/data
+      - gonrod_caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *json-logging
+    networks:
+      - gonrod_internal
+
+volumes:
+  gonrod_pgdata_prod:
+  gonrod_caddy_data:
+  gonrod_caddy_config:
+
+networks:
+  gonrod_internal:
+    driver: bridge
