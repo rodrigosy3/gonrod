@@ -6,6 +6,7 @@ Create Date: 2026-12-29 20:45:00.000000
 """
 
 from collections.abc import Sequence
+from datetime import time
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -396,8 +397,6 @@ def upgrade() -> None:
 
     # Initial seeds
     op.execute(sa.text("INSERT INTO business_settings (id) VALUES (1)"))
-    closing_id = str(uuid4())
-    morning_id = str(uuid4())
     op.execute(
         sa.text(
             """
@@ -406,9 +405,13 @@ def upgrade() -> None:
             )
             VALUES
                 (:closing_id, 'CLOSING', 'HYBRID_CLOSE', NULL, 'CURRENT_DAY', TRUE),
-                (:morning_id, 'MORNING', 'FIXED_TIME', '08:00:00', 'PREVIOUS_DAY', FALSE)
+                (:morning_id, 'MORNING', 'FIXED_TIME', :morning_time, 'PREVIOUS_DAY', FALSE)
             """
-        ).bindparams(closing_id=closing_id, morning_id=morning_id)
+        ).bindparams(
+            sa.bindparam("closing_id", value=uuid4(), type_=postgresql.UUID(as_uuid=True)),
+            sa.bindparam("morning_id", value=uuid4(), type_=postgresql.UUID(as_uuid=True)),
+            sa.bindparam("morning_time", value=time(8, 0, 0), type_=sa.Time()),
+        )
     )
 
 
