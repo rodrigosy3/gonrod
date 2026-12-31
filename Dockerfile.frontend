@@ -1,0 +1,54 @@
+# ==============================================================================
+# Dockerfile.frontend — Build PWA (Node 22 Bookworm) + Caddy Reverse Proxy
+# ==============================================================================
+# Se utiliza node:22-bookworm-slim (glibc) para evitar fallos de binarios nativos
+# (Tailwind v4 / Vite 8 / TypeScript 7) en musl, y caddy:2-alpine como etapa final
+# empaquetando los estaticos directamente en /srv/pwa (sin volumenes compartidos
+# que puedan retener caches obsoletas entre despliegues).
+
+# --- Etapa 1: Compilacion de la PWA ---
+FROM node:22-bookworm-slim AS builder
+
+WORKDIR /app/frontend
+
+ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_WS_URL=/ws
+ARG VITE_USE_MOCKS=false
+
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_WS_URL=${VITE_WS_URL} \
+    VITE_USE_MOCKS=${VITE_USE_MOCKS}
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+# --- Etapa 2: Runtime Caddy 2 endurecido (non-root) ---
+FROM caddy:2-alpine AS runtime
+
+ENV XDG_DATA_HOME=/data \
+    XDG_CONFIG_HOME=/config
+
+# Crear usuario non-root, preparar directorios y habilitar bind en puertos 80/443
+RUN addgroup -S -g 10001 caddy \
+    && adduser -S -u 10001 -G caddy -h /data -s /sbin/nologin caddy \
+    && mkdir -p /srv/pwa /data /config /etc/caddy \
+    && apk add --no-cache libcap \
+    && setcap cap_net_bind_service=+ep /usr/bin/caddy \
+    && apk del libcap
+
+COPY deploy/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/frontend/dist /srv/pwa
+
+RUN chown -R caddy:caddy /srv/pwa /data /config /etc/caddy
+
+USER caddy
+
+EXPOSE 80 443 443/udp
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 || exit 1
+
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

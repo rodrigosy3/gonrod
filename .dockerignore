@@ -1,0 +1,36 @@
+# Control de versiones y metadatos del repositorio
+.git
+.gitignore
+.github
+
+# Secretos y variables de entorno locales (conservar .env.example)
+.env
+.env.*
+!.env.example
+
+# Entornos y caches Python
+.venv
+venv
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# Dependencias y compilaciones Node / Frontend
+node_modules
+frontend/node_modules
+frontend/dist
+
+# Documentacion, agentes y pruebas no requeridas en imagenes runtime
+.agents
+docs
+tests
+README.md
+
+# Archivos del sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode
+.idea

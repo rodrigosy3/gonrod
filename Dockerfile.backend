@@ -1,0 +1,59 @@
+# ==============================================================================
+# Dockerfile.backend — Monolito Modular FastAPI + FastMCP + WebSockets
+# ==============================================================================
+# RESTRICCION ARQUITECTONICA CRITICA (ADR-001):
+# Uvicorn DEBE ejecutarse estrictamente con `--workers 1` mientras el hub
+# WebSocket, el almacen de tickets efimeros (/ws) y el scheduler operen en memoria.
+
+# --- Etapa 1: Builder (compilacion de wheels e instalacion en venv aislado) ---
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /build
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY backend/pyproject.toml /build/backend/pyproject.toml
+COPY backend/app /build/backend/app
+
+RUN pip install --upgrade pip setuptools wheel \
+    && pip install /build/backend
+
+# --- Etapa 2: Runtime minimo endurecido (non-root) ---
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    TZ="America/Lima"
+
+WORKDIR /app
+
+# Crear usuario y grupo sin privilegios
+RUN groupadd --system --gid 10001 gonrod \
+    && useradd --system --uid 10001 --gid gonrod --home-dir /app --shell /sbin/nologin gonrod
+
+# Copiar entorno virtual precompilado y codigo necesario para runtime + Alembic
+COPY --from=builder /opt/venv /opt/venv
+COPY backend/pyproject.toml /app/backend/pyproject.toml
+COPY backend/alembic.ini /app/backend/alembic.ini
+COPY backend/app /app/backend/app
+COPY migrations /app/migrations
+
+RUN chown -R gonrod:gonrod /app
+
+USER gonrod
+
+EXPOSE 8000
+
+# Verificacion de salud sin dependencias externas (sin curl)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)" || exit 1
+
+# Secuencia obligatoria: migraciones Alembic antes de levantar Uvicorn (--workers 1 obligatorio)
+CMD ["sh", "-c", "alembic -c backend/alembic.ini upgrade head && exec uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers"]
