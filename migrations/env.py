@@ -6,9 +6,12 @@ from app.core.config import get_settings
 from app.core.database import Base
 from app.modules.audit import models as audit_models
 from app.modules.auth import models as auth_models
+from app.modules.billing_reminders import models as billing_reminders_models
+from app.modules.cash import models as cash_models
 from app.modules.catalog import models as catalog_models
 from app.modules.inventory import models as inventory_models
 from app.modules.lookup import models as lookup_models
+from app.modules.orders import models as orders_models
 from app.modules.store import models as store_models
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
@@ -17,9 +20,12 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 _REGISTERED_MODEL_MODULES = (
     audit_models,
     auth_models,
+    billing_reminders_models,
+    cash_models,
     catalog_models,
     inventory_models,
     lookup_models,
+    orders_models,
     store_models,
 )
 

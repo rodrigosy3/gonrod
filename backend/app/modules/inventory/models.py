@@ -101,8 +101,9 @@ class DoughMovement(Base):
     dough_batch_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("dough_batches.id"), nullable=True
     )
-    # FK to orders is added by migration 0003
-    order_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    order_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("orders.id"), nullable=True
+    )
     movement_type: Mapped[str] = mapped_column(String(25), nullable=False)
     quantity_delta: Mapped[int] = mapped_column(Integer, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -149,8 +150,9 @@ class BoxMovement(Base):
     box_stock_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("box_stocks.id"), nullable=False
     )
-    # FK to orders is added by migration 0003
-    order_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    order_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("orders.id"), nullable=True
+    )
     movement_type: Mapped[str] = mapped_column(String(25), nullable=False)
     quantity_delta: Mapped[int] = mapped_column(Integer, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -176,8 +178,9 @@ class IngredientMovement(Base):
     ingredient_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("ingredients.id"), nullable=False
     )
-    # FK to orders is added by migration 0003
-    order_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    order_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("orders.id"), nullable=True
+    )
     movement_type: Mapped[str] = mapped_column(String(25), nullable=False)
     quantity_delta: Mapped[int] = mapped_column(Integer, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -217,8 +220,9 @@ class WasteLog(Base):
     ingredient_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("ingredients.id"), nullable=True
     )
-    # FK to resellable_items is added by migration 0003
-    resellable_item_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    resellable_item_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("resellable_items.id"), nullable=True
+    )
     quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     estimated_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)

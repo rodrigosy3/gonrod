@@ -70,6 +70,55 @@ class InventoryRepository:
             stmt = stmt.with_for_update()
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def list_recoverable_batches_for_order(
+        self,
+        order_id: UUID,
+        dough_stock_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> list[DoughBatch]:
+        subq = (
+            select(DoughMovement.dough_batch_id)
+            .where(
+                DoughMovement.order_id == order_id,
+                DoughMovement.dough_stock_id == dough_stock_id,
+                DoughMovement.dough_batch_id.is_not(None),
+                DoughMovement.movement_type.in_(("SALE_FIFO", "INTERNAL_USE")),
+            )
+            .distinct()
+        )
+        stmt = (
+            select(DoughBatch)
+            .where(
+                DoughBatch.id.in_(subq),
+                DoughBatch.status.in_(("ACTIVE", "DEPLETED")),
+                DoughBatch.remaining_qty < DoughBatch.initial_qty,
+            )
+            .order_by(DoughBatch.produced_date.desc(), DoughBatch.created_at.desc())
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return list((await self._session.execute(stmt)).scalars().all())
+
+    async def list_recoverable_batches_for_stock(
+        self,
+        dough_stock_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> list[DoughBatch]:
+        stmt = (
+            select(DoughBatch)
+            .where(
+                DoughBatch.dough_stock_id == dough_stock_id,
+                DoughBatch.status.in_(("ACTIVE", "DEPLETED")),
+                DoughBatch.remaining_qty < DoughBatch.initial_qty,
+            )
+            .order_by(DoughBatch.produced_date.desc(), DoughBatch.created_at.desc())
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return list((await self._session.execute(stmt)).scalars().all())
+
     async def add_batch(self, **values: object) -> DoughBatch:
         batch = DoughBatch(id=uuid4(), **values)
         self._session.add(batch)
