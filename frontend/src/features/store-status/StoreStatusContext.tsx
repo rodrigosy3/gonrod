@@ -29,6 +29,7 @@ export interface StoreStatusContextValue {
   refreshInventorySummary: () => Promise<void>;
   openStore: (payload?: OpenStoreSessionRequest) => Promise<void>;
   closeStore: (payload?: CloseStoreSessionRequest) => Promise<void>;
+  resumePause: () => Promise<void>;
 }
 
 const StoreStatusContext = createContext<StoreStatusContextValue | null>(null);
@@ -133,6 +134,11 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
     [refreshStoreStatus],
   );
 
+  const resumePause = useCallback(async () => {
+    await storeApi.resumePause();
+    await refreshStoreStatus();
+  }, [refreshStoreStatus]);
+
   const value = useMemo<StoreStatusContextValue>(
     () => ({
       storeStatus,
@@ -145,6 +151,7 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
       refreshInventorySummary,
       openStore,
       closeStore,
+      resumePause,
     }),
     [
       storeStatus,
@@ -157,6 +164,7 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
       refreshInventorySummary,
       openStore,
       closeStore,
+      resumePause,
     ],
   );
 

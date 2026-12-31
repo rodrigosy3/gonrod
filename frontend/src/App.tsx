@@ -5,6 +5,8 @@ import { DeviceSessionsPanel } from './features/auth/DeviceSessionsPanel';
 import { LoginPage } from './features/auth/LoginPage';
 import { RequireRole } from './features/auth/RequireRole';
 import { ModulePlaceholderPage } from './features/placeholders/ModulePlaceholderPage';
+import { ActiveOrdersBoard } from './features/pos/ActiveOrdersBoard';
+import { PosPage } from './features/pos/PosPage';
 import { AppShell } from './features/store-status/AppShell';
 import { StoreStatusProvider } from './features/store-status/StoreStatusContext';
 
@@ -18,26 +20,8 @@ export function AppRoutes() {
           <Route element={<RequireRole />}>
             <Route element={<AppShell />}>
               <Route index element={<Navigate to="/pos" replace />} />
-              <Route
-                path="/pos"
-                element={
-                  <ModulePlaceholderPage
-                    title="Pedidos / POS"
-                    description="Toma rápida de pedidos, Mitad y Mitad, pool revendible e impresión térmica 58 mm."
-                    handoffLabel="Handoff 07"
-                  />
-                }
-              />
-              <Route
-                path="/tickets"
-                element={
-                  <ModulePlaceholderPage
-                    title="Tablero #Ticket"
-                    description="Buscador rápido por número de ticket, estados operativos y reimpresión."
-                    handoffLabel="Handoff 07"
-                  />
-                }
-              />
+              <Route path="/pos" element={<PosPage />} />
+              <Route path="/tickets" element={<ActiveOrdersBoard />} />
               <Route
                 path="/cash"
                 element={

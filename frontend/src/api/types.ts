@@ -287,6 +287,346 @@ export interface InventorySummaryResponse {
   tracked_ingredients: TrackedIngredientSummary[];
 }
 
+// Orders, 58 mm Tickets & Resellables (backend/app/modules/orders/schemas.py)
+export type OrderType = 'DINE_IN' | 'TAKEOUT' | 'PICKUP' | 'INTERNAL_CONSUMPTION';
+export type OperationalStatus = 'PREPARING' | 'READY' | 'DELIVERED' | 'CANCELLED';
+export type OperationalTransitionStatus = 'READY' | 'DELIVERED';
+export type PaymentStatus = 'PENDING' | 'PARTIAL' | 'PAID';
+export type OrderSourceChannel = 'PWA' | 'MCP';
+export type HalfSide = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF';
+export type IngredientSelectionType = 'CUSTOM_BASE' | 'EXTRA_INGREDIENT';
+export type PrepState = 'UNBAKED' | 'BAKED';
+export type ResellableStatus = 'AVAILABLE' | 'SOLD' | 'DISCARDED';
+export type PizzaCancelAction = 'RETURN_STOCK' | 'RESELLABLE_POOL' | 'WASTE';
+export type OrderWarningCode = 'STORE_CLOSED' | 'STORE_PAUSED' | 'NEGATIVE_STOCK';
+export type PaymentMethod = 'CASH' | 'YAPE' | 'BANK_TRANSFER' | 'CARD';
+export type PaymentRecordStatus = 'ACTIVE' | 'VOIDED';
+export type PaymentVerificationStatus = 'PENDING' | 'VERIFIED' | 'NOT_APPLICABLE';
+
+export interface CustomBaseIngredientInput {
+  ingredient_id: string;
+  half_side?: HalfSide;
+}
+
+export interface ExtraIngredientInput {
+  ingredient_id: string;
+  half_side?: HalfSide;
+  quantity?: number;
+}
+
+export interface OrderItemCreateInput {
+  product_variant_id: string;
+  second_product_variant_id?: string | null;
+  resellable_item_id?: string | null;
+  quantity?: number;
+  extra_cheese_qty?: number;
+  deduct_box_override?: boolean | null;
+  custom_base_ingredients?: CustomBaseIngredientInput[];
+  extra_ingredients?: ExtraIngredientInput[];
+}
+
+export interface PaymentCreateInput {
+  payment_method: PaymentMethod;
+  amount: MoneyInput;
+  cash_received?: MoneyInput | null;
+  change_via_yape?: MoneyInput;
+  mark_verified?: boolean;
+}
+
+export interface OrderCreateRequest {
+  client_operation_id?: string | null;
+  order_type: OrderType;
+  customer_name?: string | null;
+  customer_dni?: string | null;
+  includes_garlic_bread?: boolean;
+  customer_note?: string | null;
+  discount_amount?: MoneyInput;
+  discount_reason?: string | null;
+  items: OrderItemCreateInput[];
+  initial_payments?: PaymentCreateInput[];
+}
+
+export interface OrderOperationalStatusUpdateRequest {
+  operational_status: OperationalTransitionStatus;
+}
+
+export interface PizzaUnitDispositionInput {
+  order_item_id: string;
+  unit_index: number;
+  action: PizzaCancelAction;
+  prep_state?: PrepState | null;
+}
+
+export interface OrderCancelRequest {
+  reason: string;
+  pizza_dispositions: PizzaUnitDispositionInput[];
+  return_boxes?: boolean;
+}
+
+export interface ResellableDiscardRequest {
+  reason: string;
+  estimated_cost?: MoneyInput | null;
+}
+
+export interface KitchenTicketLineDTO {
+  quantity: number;
+  title: string;
+  size_code: SizeCode | null;
+  is_half_and_half: boolean;
+  is_resold_pool_item: boolean;
+  prep_state: PrepState | null;
+  extra_cheese_qty: number;
+  modifiers: string[];
+}
+
+export interface KitchenTicketDTO {
+  order_number: number;
+  formatted_order_number: string;
+  business_date: string;
+  created_at: string;
+  order_type: OrderType;
+  order_type_label: string;
+  customer_name: string | null;
+  includes_garlic_bread: boolean;
+  garlic_bread_notice: string | null;
+  customer_note: string | null;
+  lines: KitchenTicketLineDTO[];
+}
+
+export interface CustomerTicketLineDTO {
+  quantity: number;
+  description: string;
+  unit_price: MoneyString;
+  modifiers: string[];
+  line_total: MoneyString;
+}
+
+export interface CustomerTicketDTO {
+  header_legend: string;
+  order_number: number;
+  formatted_order_number: string;
+  business_date: string;
+  created_at: string;
+  order_type: OrderType;
+  order_type_label: string;
+  customer_name: string | null;
+  customer_dni: string | null;
+  includes_garlic_bread: boolean;
+  customer_note: string | null;
+  lines: CustomerTicketLineDTO[];
+  subtotal_amount: MoneyString;
+  discount_amount: MoneyString;
+  discount_line: string | null;
+  discount_reason: string | null;
+  total_amount: MoneyString;
+  payment_status: PaymentStatus;
+  payment_stamp: 'PAGADO' | 'PENDIENTE DE PAGO';
+  amount_paid: MoneyString;
+  balance_due: MoneyString;
+}
+
+export interface OrderItemIngredientResponse {
+  id: string;
+  ingredient_id: string;
+  ingredient_name: string;
+  selection_type: IngredientSelectionType;
+  half_side: HalfSide;
+  quantity: number;
+  unit_price_snapshot: MoneyString;
+}
+
+export interface OrderItemResponse {
+  id: string;
+  product_variant_id: string;
+  second_product_variant_id: string | null;
+  product_category: ProductCategory | null;
+  size_code: SizeCode | null;
+  item_name_snapshot: string;
+  unit_price_snapshot: MoneyString;
+  quantity: number;
+  extra_cheese_qty: number;
+  extra_cheese_unit_price: MoneyString;
+  deduct_box: boolean;
+  line_total: MoneyString;
+  resold_from_resellable_id: string | null;
+  resold_prep_state: PrepState | null;
+  ingredients: OrderItemIngredientResponse[];
+}
+
+export interface OrderPaymentResponse {
+  id: string;
+  order_id: string;
+  business_date: string;
+  payment_method: PaymentMethod;
+  status: PaymentRecordStatus;
+  amount: MoneyString;
+  cash_received: MoneyString | null;
+  change_via_yape: MoneyString;
+  verification_status: PaymentVerificationStatus;
+  reclassified_from_method: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  created_at: string;
+}
+
+export interface OrderSummaryResponse {
+  id: string;
+  order_number: number;
+  client_operation_id: string | null;
+  business_date: string;
+  store_session_id: string | null;
+  order_type: OrderType;
+  operational_status: OperationalStatus;
+  payment_status: PaymentStatus;
+  customer_name: string | null;
+  customer_dni: string | null;
+  includes_garlic_bread: boolean;
+  customer_note: string | null;
+  subtotal_amount: MoneyString;
+  discount_amount: MoneyString;
+  discount_reason: string | null;
+  total_amount: MoneyString;
+  amount_paid: MoneyString;
+  balance_due: MoneyString;
+  is_printed: boolean;
+  source_channel: OrderSourceChannel;
+  created_by: string;
+  created_at: string;
+  items: OrderItemResponse[];
+  payments: OrderPaymentResponse[];
+}
+
+export interface OrderDetailResponse extends OrderSummaryResponse {
+  warnings: OrderWarningCode[];
+  kitchen_ticket: KitchenTicketDTO;
+  customer_ticket: CustomerTicketDTO;
+}
+
+export interface ResellableItemResponse {
+  id: string;
+  source_order_item_id: string;
+  resold_order_item_id: string | null;
+  product_variant_id: string | null;
+  second_product_variant_id: string | null;
+  business_date: string;
+  size_code: SizeCode;
+  item_description_snapshot: string;
+  suggested_price: MoneyString;
+  prep_state: PrepState;
+  status: ResellableStatus;
+  created_by: string;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface ResellableDiscardResponse {
+  resellable_item: ResellableItemResponse;
+  waste_log_id: string;
+}
+
+// Cash & Expenses (backend/app/modules/cash/schemas.py)
+export type ExpenseCategory = 'INGREDIENTS' | 'PACKAGING' | 'UTILITIES' | 'SUPPLIES' | 'OTHER';
+export type ExpenseSourceChannel = 'PWA' | 'MCP';
+
+export interface PaymentVoidRequest {
+  reason?: string | null;
+}
+
+export interface ExpenseCreateRequest {
+  category: ExpenseCategory;
+  description: string;
+  amount: MoneyInput;
+  payment_method: PaymentMethod;
+}
+
+export interface ExpenseResponse {
+  id: string;
+  business_date: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: MoneyString;
+  payment_method: PaymentMethod;
+  source_channel: ExpenseSourceChannel;
+  created_by: string;
+  created_at: string;
+}
+
+export interface PendingYapePaymentItem {
+  payment_id: string;
+  order_id: string;
+  order_number: number;
+  created_at: string;
+  amount: MoneyString;
+  items: string[];
+}
+
+export interface ReclassifiableCashPaymentItem {
+  payment_id: string;
+  order_id: string;
+  order_number: number;
+  created_at: string;
+  amount: MoneyString;
+  items: string[];
+}
+
+export interface UnpaidOrderSummaryItem {
+  order_id: string;
+  order_number: number;
+  order_type: OrderType;
+  operational_status: OperationalStatus;
+  payment_status: PaymentStatus;
+  customer_name: string | null;
+  total_amount: MoneyString;
+  amount_paid: MoneyString;
+  balance_due: MoneyString;
+  created_at: string;
+}
+
+export interface DailyVolumeMetricsDTO {
+  commercial_orders_count: number;
+  pizzas_sold_count: number;
+  pizzas_by_size: Record<string, number>;
+  internal_consumption_orders_count: number;
+  internal_consumption_pizzas_count: number;
+}
+
+export interface DailyCashSummaryResponse {
+  business_date: string;
+  has_session_opened: boolean;
+  opening_cash_amount: MoneyString;
+  default_opening_cash: MoneyString;
+  cash_sales: MoneyString;
+  yape_sales_verified: MoneyString;
+  yape_sales_pending: MoneyString;
+  yape_sales_total: MoneyString;
+  bank_transfer_sales: MoneyString;
+  card_sales: MoneyString;
+  total_net_sales: MoneyString;
+  yape_change_out: MoneyString;
+  cash_expenses: MoneyString;
+  yape_expenses: MoneyString;
+  other_expenses: MoneyString;
+  total_expenses: MoneyString;
+  expected_physical_cash: MoneyString;
+  expected_net_yape: MoneyString;
+  volume_metrics: DailyVolumeMetricsDTO;
+  pending_yape_payments: PendingYapePaymentItem[];
+  reclassifiable_cash_payments: ReclassifiableCashPaymentItem[];
+  unpaid_orders: UnpaidOrderSummaryItem[];
+}
+
+// Document Lookup / Decolecta proxy (backend/app/modules/lookup/schemas.py)
+export type DocumentType = 'DNI' | 'RUC';
+export type LookupSource = 'CACHE' | 'DECOLECTA' | 'FALLBACK_MANUAL';
+
+export interface DocumentLookupResult {
+  document_type: DocumentType;
+  document_number: string;
+  display_name: string | null;
+  source: LookupSource;
+}
+
 // WebSocket events (backend/app/realtime/ws_manager.py & module services)
 export type WsEventName =
   | 'store.state_changed'
