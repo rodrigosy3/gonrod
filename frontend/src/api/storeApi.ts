@@ -7,10 +7,20 @@ import {
   mockResumeStorePause,
   mockStartStorePause,
 } from './mocks/mockApi';
+import {
+  mockGetBusinessSettings,
+  mockGetReportSchedules,
+  mockUpdateBusinessSettings,
+  mockUpdateReportSchedules,
+} from './mocks/mockOpsApi';
 import type {
+  BusinessSettingsResponse,
+  BusinessSettingsUpdateRequest,
   CloseStoreSessionRequest,
   InventorySummaryResponse,
   OpenStoreSessionRequest,
+  ReportScheduleItemResponse,
+  ReportSchedulesUpdateRequest,
   StartStorePauseRequest,
   StorePauseResponse,
   StoreSessionResponse,
@@ -72,6 +82,50 @@ export const storeApi = {
     }
     return apiRequest<InventorySummaryResponse>('/inventory/summary', {
       method: 'GET',
+    });
+  },
+
+  async getSettings(signal?: AbortSignal): Promise<BusinessSettingsResponse> {
+    if (isMockModeEnabled()) {
+      return mockGetBusinessSettings();
+    }
+    return apiRequest<BusinessSettingsResponse>('/store/settings', {
+      method: 'GET',
+      signal,
+    });
+  },
+
+  async updateSettings(
+    payload: BusinessSettingsUpdateRequest,
+  ): Promise<BusinessSettingsResponse> {
+    if (isMockModeEnabled()) {
+      return mockUpdateBusinessSettings(payload);
+    }
+    return apiRequest<BusinessSettingsResponse>('/store/settings', {
+      method: 'PUT',
+      body: payload,
+    });
+  },
+
+  async getReportSchedules(signal?: AbortSignal): Promise<ReportScheduleItemResponse[]> {
+    if (isMockModeEnabled()) {
+      return mockGetReportSchedules();
+    }
+    return apiRequest<ReportScheduleItemResponse[]>('/store/report-schedules', {
+      method: 'GET',
+      signal,
+    });
+  },
+
+  async updateReportSchedules(
+    payload: ReportSchedulesUpdateRequest,
+  ): Promise<ReportScheduleItemResponse[]> {
+    if (isMockModeEnabled()) {
+      return mockUpdateReportSchedules(payload);
+    }
+    return apiRequest<ReportScheduleItemResponse[]>('/store/report-schedules', {
+      method: 'PUT',
+      body: payload,
     });
   },
 };

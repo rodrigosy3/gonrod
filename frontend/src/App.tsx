@@ -4,9 +4,13 @@ import { AuthProvider } from './features/auth/AuthContext';
 import { DeviceSessionsPanel } from './features/auth/DeviceSessionsPanel';
 import { LoginPage } from './features/auth/LoginPage';
 import { RequireRole } from './features/auth/RequireRole';
-import { ModulePlaceholderPage } from './features/placeholders/ModulePlaceholderPage';
+import { DailyCashPage } from './features/cash/DailyCashPage';
+import { InventoryPage } from './features/inventory/InventoryPage';
 import { ActiveOrdersBoard } from './features/pos/ActiveOrdersBoard';
 import { PosPage } from './features/pos/PosPage';
+import { BillingRemindersPage } from './features/reminders/BillingRemindersPage';
+import { MonthlyReportPage } from './features/reports/MonthlyReportPage';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { AppShell } from './features/store-status/AppShell';
 import { StoreStatusProvider } from './features/store-status/StoreStatusContext';
 
@@ -26,11 +30,7 @@ export function AppRoutes() {
                 path="/cash"
                 element={
                   <RequireRole allowedRoles={['OWNER', 'ADMIN', 'CASHIER']}>
-                    <ModulePlaceholderPage
-                      title="Cuadre y Egresos"
-                      description="Resumen diario de caja, conciliación Yape, vueltos y gastos variables."
-                      handoffLabel="Handoff 08"
-                    />
+                    <DailyCashPage />
                   </RequireRole>
                 }
               />
@@ -38,11 +38,7 @@ export function AppRoutes() {
                 path="/inventory"
                 element={
                   <RequireRole allowedRoles={['OWNER', 'ADMIN', 'CASHIER']}>
-                    <ModulePlaceholderPage
-                      title="Inventario y Mermas"
-                      description="Lotes FIFO de masas, cajas por tamaño, queso en gramos y registro de mermas."
-                      handoffLabel="Handoff 08"
-                    />
+                    <InventoryPage />
                   </RequireRole>
                 }
               />
@@ -50,11 +46,7 @@ export function AppRoutes() {
                 path="/reminders"
                 element={
                   <RequireRole allowedRoles={['OWNER', 'ADMIN', 'CASHIER']}>
-                    <ModulePlaceholderPage
-                      title="Recordatorios SUNAT"
-                      description="Seguimiento de boletas y facturas pendientes con autocompletado DNI/RUC."
-                      handoffLabel="Handoff 08"
-                    />
+                    <BillingRemindersPage />
                   </RequireRole>
                 }
               />
@@ -62,11 +54,7 @@ export function AppRoutes() {
                 path="/reports/monthly"
                 element={
                   <RequireRole allowedRoles={['OWNER', 'ADMIN']}>
-                    <ModulePlaceholderPage
-                      title="Reporte Mensual"
-                      description="Agregados deterministas mensuales e impresión limpia en formato A4."
-                      handoffLabel="Handoff 08"
-                    />
+                    <MonthlyReportPage />
                   </RequireRole>
                 }
               />
@@ -74,11 +62,7 @@ export function AppRoutes() {
                 path="/settings"
                 element={
                   <RequireRole allowedRoles={['OWNER', 'ADMIN']}>
-                    <ModulePlaceholderPage
-                      title="Ajustes y Usuarios"
-                      description="Parámetros de tienda, horarios de reportes, usuarios RBAC, PATs MCP y auditoría."
-                      handoffLabel="Handoff 08"
-                    />
+                    <SettingsPage />
                   </RequireRole>
                 }
               />

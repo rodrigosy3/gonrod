@@ -181,6 +181,21 @@ export interface BusinessSettingsResponse {
   updated_at: string;
 }
 
+export interface BusinessSettingsUpdateRequest {
+  timezone?: string | null;
+  business_day_cutoff_time?: string | null;
+  reference_open_time?: string | null;
+  reference_close_time?: string | null;
+  post_close_grace_minutes?: number | null;
+  non_working_days?: number[] | null;
+  default_opening_cash?: MoneyInput | null;
+  dough_shelf_life_days?: number | null;
+  telegram_reports_enabled?: boolean | null;
+  negative_stock_alert_hours?: number | null;
+  mcp_enabled?: boolean | null;
+  mcp_confirm_cooldown_seconds?: number | null;
+}
+
 export interface ReportScheduleItemResponse {
   id: string;
   slot_code: string;
@@ -188,6 +203,338 @@ export interface ReportScheduleItemResponse {
   scheduled_time: string | null;
   report_scope: ReportScope;
   is_active: boolean;
+}
+
+export interface ReportScheduleUpdateItem {
+  slot_code: string;
+  trigger_mode: TriggerMode;
+  scheduled_time?: string | null;
+  report_scope: ReportScope;
+  is_active: boolean;
+}
+
+export interface ReportSchedulesUpdateRequest {
+  schedules: ReportScheduleUpdateItem[];
+}
+
+// Catalog mutations (backend/app/modules/catalog/schemas.py)
+export interface VariantCreateItem {
+  size_code?: SizeCode | null;
+  price: MoneyInput;
+}
+
+export interface ProductCreateRequest {
+  category: ProductCategory;
+  name: string;
+  is_customizable?: boolean;
+  included_ingredients_limit?: number;
+  sort_order?: number;
+  is_active?: boolean;
+  base_ingredient_ids?: string[];
+  variants: VariantCreateItem[];
+}
+
+export interface ProductUpdateRequest {
+  name?: string | null;
+  is_customizable?: boolean | null;
+  included_ingredients_limit?: number | null;
+  sort_order?: number | null;
+  is_active?: boolean | null;
+  base_ingredient_ids?: string[] | null;
+}
+
+export interface VariantUpdateRequest {
+  price?: MoneyInput | null;
+  is_active?: boolean | null;
+}
+
+export interface IngredientCreateRequest {
+  name: string;
+  is_custom_option?: boolean;
+  is_extra_option?: boolean;
+  extra_price?: MoneyInput;
+  tracks_stock?: boolean;
+  stock_unit?: StockUnit;
+  min_stock_alert?: number;
+  notify_low_stock?: boolean;
+}
+
+export interface IngredientUpdateRequest {
+  name?: string | null;
+  is_custom_option?: boolean | null;
+  is_extra_option?: boolean | null;
+  extra_price?: MoneyInput | null;
+  tracks_stock?: boolean | null;
+  stock_unit?: StockUnit | null;
+  min_stock_alert?: number | null;
+  notify_low_stock?: boolean | null;
+  is_active?: boolean | null;
+}
+
+export interface IngredientStandardsUpdateRequest {
+  standards: IngredientStandardItem[];
+}
+
+// Inventory mutations & waste logs (backend/app/modules/inventory/schemas.py)
+export type DoughDiscardWasteType = 'DOUGH_EXPIRED' | 'DOUGH_DAMAGED';
+export type GeneralWasteType = 'INGREDIENT_SPOILED' | 'OTHER';
+export type BoxMovementInputType = 'RESTOCK' | 'DAMAGED' | 'ADJUSTMENT';
+export type DoughBatchStatus = 'ACTIVE' | 'DEPLETED' | 'DISCARDED';
+
+export interface DoughBatchCreateRequest {
+  size_code: SizeCode;
+  produced_date: string;
+  initial_qty: number;
+}
+
+export interface DoughBatchResponse {
+  id: string;
+  size_code: SizeCode;
+  produced_date: string;
+  original_expires_at: string;
+  expires_at: string;
+  initial_qty: number;
+  remaining_qty: number;
+  status: DoughBatchStatus;
+  stock_current_stock: number;
+}
+
+export interface DoughBatchExtendRequest {
+  new_expires_at: string;
+  reason: string;
+}
+
+export interface DoughBatchDiscardRequest {
+  waste_type: DoughDiscardWasteType;
+  reason: string;
+  estimated_cost?: MoneyInput | null;
+}
+
+export interface DoughBatchDiscardResponse {
+  batch: DoughBatchResponse;
+  waste_log_id: string;
+}
+
+export interface BoxMovementCreateRequest {
+  size_code: SizeCode;
+  movement_type: BoxMovementInputType;
+  quantity_delta: number;
+  notes?: string | null;
+  estimated_cost?: MoneyInput | null;
+}
+
+export interface BoxMovementResponse {
+  id: string;
+  box_stock_id: string;
+  size_code: SizeCode;
+  movement_type: string;
+  quantity_delta: number;
+  notes: string | null;
+  current_stock: number;
+  waste_log_id: string | null;
+}
+
+export interface IngredientMoldsRequest {
+  mold_weights_grams: number[];
+  notes?: string | null;
+}
+
+export interface IngredientReconcileRequest {
+  counted_stock: number;
+  notes?: string | null;
+}
+
+export interface IngredientMovementResponse {
+  movement_id: string;
+  ingredient_id: string;
+  movement_type: string;
+  quantity_delta: number;
+  previous_stock: number;
+  current_stock: number;
+}
+
+export interface WasteLogCreateRequest {
+  waste_type: GeneralWasteType;
+  quantity: MoneyInput;
+  reason: string;
+  ingredient_id?: string | null;
+  estimated_cost?: MoneyInput | null;
+}
+
+export interface WasteLogResponse {
+  id: string;
+  business_date: string;
+  waste_type: string;
+  dough_batch_id: string | null;
+  box_stock_id: string | null;
+  ingredient_id: string | null;
+  resellable_item_id: string | null;
+  quantity: MoneyString;
+  estimated_cost: MoneyString | null;
+  reason: string;
+  source_channel: string;
+  created_by: string;
+  created_at: string;
+}
+
+// Billing Reminders (backend/app/modules/billing_reminders/schemas.py)
+export type InvoiceDocumentType = 'BOLETA' | 'FACTURA';
+export type InvoiceReminderStatus = 'PENDING' | 'ISSUED' | 'CANCELLED';
+export type InvoiceReminderResolutionStatus = 'ISSUED' | 'CANCELLED';
+
+export interface InvoiceReminderCreateRequest {
+  order_id?: string | null;
+  document_type: InvoiceDocumentType;
+  customer_document_number: string;
+  customer_name?: string | null;
+  amount: MoneyInput;
+  notes?: string | null;
+}
+
+export interface InvoiceReminderUpdateRequest {
+  status?: InvoiceReminderResolutionStatus | null;
+  customer_name?: string | null;
+  notes?: string | null;
+}
+
+export interface InvoiceReminderResponse {
+  id: string;
+  order_id: string | null;
+  business_date: string;
+  document_type: InvoiceDocumentType;
+  customer_document_number: string;
+  customer_name: string;
+  amount: MoneyString;
+  notes: string | null;
+  status: InvoiceReminderStatus;
+  created_by: string;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+// Reporting (backend/app/modules/reporting/schemas.py)
+export type DeliveryType =
+  | 'DAILY_SCHEDULED'
+  | 'MONTHLY_SUMMARY'
+  | 'NEGATIVE_STOCK_ALERT'
+  | 'DOUGH_EXPIRY_ALERT'
+  | 'LOW_BOX_ALERT'
+  | 'LOW_INGREDIENT_ALERT';
+export type DeliveryStatus = 'PENDING' | 'SENT' | 'FAILED';
+
+export interface MonthlyPeriodDTO {
+  year: number;
+  month: number;
+  start_date: string;
+  end_date: string;
+}
+
+export interface MonthlyFinancialsDTO {
+  gross_sales_before_discounts: MoneyString;
+  discounts_granted_total: MoneyString;
+  net_sales_collected: MoneyString;
+  sales_by_method: Record<string, MoneyString>;
+  yape_change_total: MoneyString;
+  expenses_by_category: Record<string, MoneyString>;
+  expenses_total: MoneyString;
+  net_cashflow: MoneyString;
+}
+
+export interface TopVarietyDTO {
+  name: string;
+  quantity: number;
+}
+
+export interface ResellableRecoveryDTO {
+  recovered_sold_count: number;
+  discarded_count: number;
+  available_count: number;
+  recovered_amount: MoneyString;
+  recovery_rate_pct: MoneyString;
+}
+
+export interface MonthlyOperationsDTO {
+  total_orders: number;
+  orders_by_type: Record<string, number>;
+  top_varieties: TopVarietyDTO[];
+  pizzas_by_size: Record<string, number>;
+  half_and_half_count: number;
+  internal_consumption_count: number;
+  cancelled_orders_count: number;
+  resellable_recovered_vs_discarded: ResellableRecoveryDTO;
+}
+
+export interface MonthlyDailyBreakdownItemDTO {
+  business_date: string;
+  net_sales_collected: MoneyString;
+  expenses_total: MoneyString;
+  orders_count: number;
+  was_paused: boolean;
+}
+
+export interface RealHoursMetricsDTO {
+  manual_sessions_count: number;
+  excluded_auto_timeout_count: number;
+  excluded_paused_sessions_count: number;
+  avg_open_time_local: string | null;
+  avg_close_time_local: string | null;
+  avg_duration_minutes: number | null;
+}
+
+export interface MonthlyWasteInformativeDTO {
+  count: number;
+  by_type: Record<string, number>;
+  estimated_cost_total: MoneyString;
+}
+
+export interface MonthlyReportDTO {
+  period: MonthlyPeriodDTO;
+  financials: MonthlyFinancialsDTO;
+  operations: MonthlyOperationsDTO;
+  daily_breakdown: MonthlyDailyBreakdownItemDTO[];
+  real_hours_metrics: RealHoursMetricsDTO;
+  waste_informative_total: MonthlyWasteInformativeDTO;
+}
+
+export interface SendDailyTelegramRequest {
+  business_date?: string | null;
+}
+
+export interface TelegramDeliveryResponse {
+  id: string;
+  delivery_type: DeliveryType;
+  business_date: string;
+  slot_key: string;
+  status: DeliveryStatus;
+  retry_count: number;
+  telegram_message_id: string | null;
+  error_detail: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
+// Audit Logs (backend/app/modules/audit/schemas.py)
+export type AuditSourceChannel = 'PWA' | 'MCP' | 'SYSTEM';
+
+export interface AuditLogItemResponse {
+  id: string;
+  actor_user_id: string | null;
+  actor_username: string;
+  actor_role: string;
+  source_channel: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditLogListResponse {
+  items: AuditLogItemResponse[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 // Catalog & Inventory (backend/app/modules/catalog/schemas.py & inventory/schemas.py)

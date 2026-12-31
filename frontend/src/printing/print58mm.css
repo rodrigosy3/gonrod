@@ -1,14 +1,17 @@
 /* Thermal 58 mm receipt layout — strictly CSS @media print (no WebUSB, no QR) */
-@page {
+/* Named @page keeps 58mm thermal isolated from A4 monthly reports */
+@page thermal58mm {
   size: 58mm auto;
   margin: 0;
 }
 
 .thermal-print-portal {
   display: none;
+  page: thermal58mm;
 }
 
 .thermal-58mm-ticket {
+  page: thermal58mm;
   box-sizing: border-box;
   width: 52mm;
   max-width: 54mm;
@@ -82,8 +85,8 @@
 }
 
 @media print {
-  html,
-  body {
+  html:has(body.printing-thermal-58mm),
+  body.printing-thermal-58mm {
     margin: 0 !important;
     padding: 0 !important;
     width: 58mm !important;
@@ -104,7 +107,7 @@
     background: #ffffff !important;
   }
 
-  .thermal-58mm-ticket {
+  body.printing-thermal-58mm .thermal-58mm-ticket {
     width: 52mm !important;
     max-width: 54mm !important;
     padding: 1.5mm 2mm !important;

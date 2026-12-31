@@ -1,0 +1,53 @@
+/* A4 clean print stylesheet for MonthlyReportPage — isolated from thermal 58mm */
+@page reportA4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+.monthly-report-printable {
+  page: reportA4;
+}
+
+@media print {
+  html:has(body.printing-report-a4),
+  body.printing-report-a4 {
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .monthly-report-printable {
+    width: 100% !important;
+    max-width: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .monthly-report-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .monthly-report-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+
+  .monthly-report-table thead {
+    display: table-header-group;
+  }
+
+  .monthly-report-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .monthly-report-table th,
+  .monthly-report-table td {
+    border: 1px solid #d6d3d1;
+    padding: 4px 6px;
+  }
+}
