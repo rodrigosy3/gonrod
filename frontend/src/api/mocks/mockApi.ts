@@ -19,6 +19,7 @@ import {
   createInitialMockSessions,
   createInitialMockStoreStatus,
 } from './mockData';
+import { resetPosMockState } from './mockPosApi';
 
 // Stateful in-memory development mock store — ONLY invoked when VITE_USE_MOCKS === 'true'
 let mockAuthenticatedUser: AuthUserSummary | null = null;
@@ -44,6 +45,7 @@ export function resetMockState(): void {
   mockStoreStatus = createInitialMockStoreStatus();
   mockInventorySummary = createInitialMockInventorySummary();
   mockTicketCounter = 0;
+  resetPosMockState();
 }
 
 export async function mockLogin(payload: LoginRequest): Promise<TokenResponse> {
