@@ -1,4 +1,5 @@
 import logging
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -44,6 +45,7 @@ CHEESE_INGREDIENT_NAME = "Queso Mozzarella"
 EXTRA_PORTION_CODE = "EXTRA_PORTION"
 DOUGH_CONSUMPTION_TYPES = frozenset({"SALE_FIFO", "INTERNAL_USE"})
 INGREDIENT_CONSUMPTION_TYPES = frozenset({"SALE_AUTO", "INTERNAL_USE"})
+ORDER_BOX_CONSUMPTION_TYPES = frozenset({"TAKEOUT_AUTO", "SOLD_EXTRA"})
 
 
 class InventoryService:
@@ -247,6 +249,99 @@ class InventoryService:
                 )
             )
         stock.current_stock -= qty
+        await self._session.flush()
+        return movements
+
+    async def reverse_dough_for_order(
+        self,
+        dough_stock_id: UUID,
+        qty: int,
+        order_id: UUID,
+        reason: str,
+        actor: CurrentUserDTO,
+        *,
+        settings: BusinessSettings | None = None,
+    ) -> list[DoughMovement]:
+        """Reverse dough consumption inside caller's transaction preserving ADR-004 invariant."""
+        if qty <= 0:
+            raise ValidationAppError("La cantidad de masa a revertir debe ser mayor a 0.")
+
+        stock = await self._repo.get_dough_stock(dough_stock_id, for_update=True)
+        if stock is None:
+            raise NotFoundError("El stock de masa no existe.")
+
+        movements: list[DoughMovement] = []
+        for _ in range(qty):
+            if stock.current_stock < 0:
+                stock.current_stock += 1
+                movements.append(
+                    await self._repo.add_dough_movement(
+                        dough_stock_id=stock.id,
+                        dough_batch_id=None,
+                        order_id=order_id,
+                        movement_type="VOID_REVERSAL",
+                        quantity_delta=1,
+                        notes=reason,
+                        created_by=actor.id,
+                    )
+                )
+                continue
+
+            candidates = await self._repo.list_recoverable_batches_for_order(
+                order_id,
+                stock.id,
+                for_update=True,
+            )
+            if not candidates:
+                candidates = await self._repo.list_recoverable_batches_for_stock(
+                    stock.id,
+                    for_update=True,
+                )
+
+            if candidates:
+                target = candidates[0]
+                target.remaining_qty += 1
+                if target.status == "DEPLETED":
+                    target.status = "ACTIVE"
+                stock.current_stock += 1
+                movements.append(
+                    await self._repo.add_dough_movement(
+                        dough_stock_id=stock.id,
+                        dough_batch_id=target.id,
+                        order_id=order_id,
+                        movement_type="VOID_REVERSAL",
+                        quantity_delta=1,
+                        notes=reason,
+                        created_by=actor.id,
+                    )
+                )
+            else:
+                effective = settings or await self._store_repo.ensure_default_settings()
+                today = self._business_date(effective)
+                expires_at = today + timedelta(days=effective.dough_shelf_life_days)
+                recovery_batch = await self._repo.add_batch(
+                    dough_stock_id=stock.id,
+                    produced_date=today,
+                    original_expires_at=expires_at,
+                    expires_at=expires_at,
+                    initial_qty=1,
+                    remaining_qty=1,
+                    status="ACTIVE",
+                    created_by=actor.id,
+                )
+                stock.current_stock += 1
+                movements.append(
+                    await self._repo.add_dough_movement(
+                        dough_stock_id=stock.id,
+                        dough_batch_id=recovery_batch.id,
+                        order_id=order_id,
+                        movement_type="VOID_REVERSAL",
+                        quantity_delta=1,
+                        notes=reason,
+                        created_by=actor.id,
+                    )
+                )
+
         await self._session.flush()
         return movements
 
@@ -464,6 +559,60 @@ class InventoryService:
         )
 
     # Boxes
+    async def consume_box_for_order(
+        self,
+        size_code: str,
+        qty: int,
+        order_id: UUID,
+        movement_type: str,
+        actor: CurrentUserDTO,
+    ) -> BoxStock:
+        """Consume boxes inside caller's transaction (no commit, non-blocking negative stock)."""
+        if qty <= 0:
+            raise ValidationAppError("La cantidad de cajas a consumir debe ser mayor a 0.")
+        if movement_type not in ORDER_BOX_CONSUMPTION_TYPES:
+            raise ValidationAppError("Tipo de movimiento de caja inválido para pedido.")
+        stock = await self._repo.get_box_stock_by_size(size_code, for_update=True)
+        if stock is None:
+            raise NotFoundError("El tamaño de caja indicado no existe.")
+        stock.current_stock -= qty
+        await self._repo.add_box_movement(
+            box_stock_id=stock.id,
+            order_id=order_id,
+            movement_type=movement_type,
+            quantity_delta=-qty,
+            notes=None,
+            created_by=actor.id,
+        )
+        await self._session.flush()
+        return stock
+
+    async def reverse_box_for_order(
+        self,
+        size_code: str,
+        qty: int,
+        order_id: UUID,
+        reason: str,
+        actor: CurrentUserDTO,
+    ) -> BoxStock:
+        """Reverse boxes on order cancellation inside caller's transaction (no commit)."""
+        if qty <= 0:
+            raise ValidationAppError("La cantidad de cajas a revertir debe ser mayor a 0.")
+        stock = await self._repo.get_box_stock_by_size(size_code, for_update=True)
+        if stock is None:
+            raise NotFoundError("El tamaño de caja indicado no existe.")
+        stock.current_stock += qty
+        await self._repo.add_box_movement(
+            box_stock_id=stock.id,
+            order_id=order_id,
+            movement_type="VOID_REVERSAL",
+            quantity_delta=qty,
+            notes=reason,
+            created_by=actor.id,
+        )
+        await self._session.flush()
+        return stock
+
     async def register_box_movement(
         self,
         payload: BoxMovementCreateRequest,
@@ -543,34 +692,40 @@ class InventoryService:
         order_id: UUID | None,
         movement_type: str,
         actor: CurrentUserDTO,
+        *,
+        pizza_qty: int = 1,
+        include_base: bool = True,
     ) -> list[tuple[UUID, int]]:
         """Consume standard grams per tracked ingredient (no commit, negative stock allowed).
 
         `extra_cheese_qty` multiplies the EXTRA_PORTION standard of the cheese ingredient;
-        any other tracked ingredient listed in `extra_ingredient_ids` consumes one
-        EXTRA_PORTION standard.
+        any other tracked ingredient listed in `extra_ingredient_ids` consumes EXTRA_PORTION
+        multiplied by its occurrences.
         """
         if movement_type not in INGREDIENT_CONSUMPTION_TYPES:
             raise ValidationAppError("Tipo de movimiento de ingrediente inválido para consumo.")
         if extra_cheese_qty < 0:
             raise ValidationAppError("La cantidad de queso extra no puede ser negativa.")
+        if pizza_qty <= 0:
+            raise ValidationAppError("La cantidad de pizzas debe ser mayor a 0.")
 
         tracked = await self._repo.list_tracked_ingredients(for_update=True)
         standards = await self._repo.get_standards([i.id for i in tracked])
         by_ingredient: dict[UUID, dict[str, int]] = {}
         for row in standards:
             by_ingredient.setdefault(row.ingredient_id, {})[row.portion_code] = row.standard_qty
-        extras = set(extra_ingredient_ids)
+        extra_counts = Counter(extra_ingredient_ids)
 
         consumed: list[tuple[UUID, int]] = []
         for ingredient in tracked:
             portions = by_ingredient.get(ingredient.id, {})
-            total = portions.get(size_code, 0)
+            unit_total = portions.get(size_code, 0) if include_base else 0
             extra_portion = portions.get(EXTRA_PORTION_CODE, 0)
             if ingredient.name == CHEESE_INGREDIENT_NAME:
-                total += extra_cheese_qty * extra_portion
-            if ingredient.id in extras:
-                total += extra_portion
+                unit_total += extra_cheese_qty * extra_portion
+            if ingredient.id in extra_counts:
+                unit_total += extra_counts[ingredient.id] * extra_portion
+            total = unit_total * pizza_qty
             if total <= 0:
                 continue
             ingredient.current_stock -= total
@@ -585,6 +740,67 @@ class InventoryService:
             consumed.append((ingredient.id, total))
         await self._session.flush()
         return consumed
+
+    async def reverse_tracked_ingredients_for_pizza(
+        self,
+        size_code: str,
+        extra_cheese_qty: int,
+        extra_ingredient_ids: list[UUID],
+        order_id: UUID | None,
+        reason: str,
+        actor: CurrentUserDTO,
+        *,
+        pizza_qty: int = 1,
+        include_base: bool = True,
+    ) -> list[tuple[UUID, int]]:
+        """Reverse standard grams per tracked ingredient on cancellation (no commit)."""
+        if extra_cheese_qty < 0:
+            raise ValidationAppError("La cantidad de queso extra no puede ser negativa.")
+        if pizza_qty <= 0:
+            raise ValidationAppError("La cantidad de pizzas debe ser mayor a 0.")
+
+        tracked = await self._repo.list_tracked_ingredients(for_update=True)
+        standards = await self._repo.get_standards([i.id for i in tracked])
+        by_ingredient: dict[UUID, dict[str, int]] = {}
+        for row in standards:
+            by_ingredient.setdefault(row.ingredient_id, {})[row.portion_code] = row.standard_qty
+        extra_counts = Counter(extra_ingredient_ids)
+
+        restored: list[tuple[UUID, int]] = []
+        for ingredient in tracked:
+            portions = by_ingredient.get(ingredient.id, {})
+            unit_total = portions.get(size_code, 0) if include_base else 0
+            extra_portion = portions.get(EXTRA_PORTION_CODE, 0)
+            if ingredient.name == CHEESE_INGREDIENT_NAME:
+                unit_total += extra_cheese_qty * extra_portion
+            if ingredient.id in extra_counts:
+                unit_total += extra_counts[ingredient.id] * extra_portion
+            total = unit_total * pizza_qty
+            if total <= 0:
+                continue
+            ingredient.current_stock += total
+            await self._repo.add_ingredient_movement(
+                ingredient_id=ingredient.id,
+                order_id=order_id,
+                movement_type="VOID_REVERSAL",
+                quantity_delta=total,
+                notes=f"Reversión {size_code}: {reason}",
+                created_by=actor.id,
+            )
+            restored.append((ingredient.id, total))
+        await self._session.flush()
+        return restored
+
+    async def has_any_negative_stock(self) -> bool:
+        """Check if any dough, box or tracked ingredient currently has negative stock."""
+        doughs = await self._repo.list_dough_stocks()
+        if any(s.current_stock < 0 for s in doughs):
+            return True
+        boxes = await self._repo.list_box_stocks()
+        if any(b.current_stock < 0 for b in boxes):
+            return True
+        ingredients = await self._repo.list_tracked_ingredients()
+        return any(i.current_stock < 0 for i in ingredients)
 
     async def _lock_tracked_ingredient(self, ingredient_id: UUID):  # noqa: ANN202
         ingredient = await self._repo.get_ingredient(ingredient_id, for_update=True)

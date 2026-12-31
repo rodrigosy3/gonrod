@@ -20,9 +20,13 @@ from app.core.logging import configure_logging
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.service import AuthService
+from app.modules.billing_reminders.router import router as billing_reminders_router
+from app.modules.cash.router import router as cash_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.lookup.router import router as lookup_router
+from app.modules.orders.router import resellables_router
+from app.modules.orders.router import router as orders_router
 from app.modules.store.router import router as store_router
 from app.realtime.ws_manager import handle_websocket_connection
 
@@ -113,6 +117,10 @@ def create_app() -> FastAPI:
     application.include_router(catalog_router)
     application.include_router(inventory_router)
     application.include_router(lookup_router)
+    application.include_router(orders_router)
+    application.include_router(resellables_router)
+    application.include_router(cash_router)
+    application.include_router(billing_reminders_router)
 
     return application
 
