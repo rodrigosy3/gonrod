@@ -13,6 +13,7 @@ import type {
   CloseStoreSessionRequest,
   InventorySummaryResponse,
   OpenStoreSessionRequest,
+  StartStorePauseRequest,
   StoreStatusResponse,
 } from '../../api/types';
 import { useRealtimeEvents } from '../../realtime/useRealtimeEvents';
@@ -29,6 +30,7 @@ export interface StoreStatusContextValue {
   refreshInventorySummary: () => Promise<void>;
   openStore: (payload?: OpenStoreSessionRequest) => Promise<void>;
   closeStore: (payload?: CloseStoreSessionRequest) => Promise<void>;
+  startPause: (payload?: StartStorePauseRequest) => Promise<void>;
   resumePause: () => Promise<void>;
 }
 
@@ -134,6 +136,14 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
     [refreshStoreStatus],
   );
 
+  const startPause = useCallback(
+    async (payload?: StartStorePauseRequest) => {
+      await storeApi.startPause(payload);
+      await refreshStoreStatus();
+    },
+    [refreshStoreStatus],
+  );
+
   const resumePause = useCallback(async () => {
     await storeApi.resumePause();
     await refreshStoreStatus();
@@ -151,6 +161,7 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
       refreshInventorySummary,
       openStore,
       closeStore,
+      startPause,
       resumePause,
     }),
     [
@@ -164,6 +175,7 @@ export function StoreStatusProvider({ children }: StoreStatusProviderProps) {
       refreshInventorySummary,
       openStore,
       closeStore,
+      startPause,
       resumePause,
     ],
   );

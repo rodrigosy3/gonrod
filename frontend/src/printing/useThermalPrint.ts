@@ -17,16 +17,35 @@ export interface UseThermalPrintResult {
   closePreview: () => void;
 }
 
+const DYNAMIC_PRINT_PAGE_STYLE_ID = 'gonrod-dynamic-print-page';
+
+function applyDynamicPrintPageRule(cssText: string): void {
+  let styleEl = document.getElementById(DYNAMIC_PRINT_PAGE_STYLE_ID);
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = DYNAMIC_PRINT_PAGE_STYLE_ID;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = cssText;
+}
+
+function clearDynamicPrintPageRule(): void {
+  document.getElementById(DYNAMIC_PRINT_PAGE_STYLE_ID)?.remove();
+}
+
 export function useThermalPrint(): UseThermalPrintResult {
   const [activeJob, setActiveJob] = useState<ActiveThermalPrintJob | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pendingPrintTrigger, setPendingPrintTrigger] = useState(false);
 
   const runWindowPrint = useCallback(() => {
+    document.body.classList.remove('printing-report-a4');
     document.body.classList.add('printing-thermal-58mm');
+    applyDynamicPrintPageRule('@page { size: 58mm auto; margin: 0; }');
 
     const cleanup = () => {
       document.body.classList.remove('printing-thermal-58mm');
+      clearDynamicPrintPageRule();
       window.removeEventListener('afterprint', cleanup);
     };
 
@@ -54,6 +73,7 @@ export function useThermalPrint(): UseThermalPrintResult {
   useEffect(() => {
     return () => {
       document.body.classList.remove('printing-thermal-58mm');
+      clearDynamicPrintPageRule();
     };
   }, []);
 
