@@ -10,7 +10,7 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri_query delete
+				request>uri regexp \?.*$ ""
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				resp_headers>Set-Cookie delete
