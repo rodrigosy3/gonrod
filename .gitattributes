@@ -1,0 +1,4 @@
+# Forzar finales de linea LF en scripts POSIX y manifiestos de contenedores
+*.sh text eol=lf
+Dockerfile* text eol=lf
+Caddyfile text eol=lf
