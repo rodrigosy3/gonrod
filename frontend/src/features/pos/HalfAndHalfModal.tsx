@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type {
   CatalogResponse,
   HalfSide,
@@ -19,7 +19,7 @@ export interface HalfAndHalfConfirmPayload {
   first: FamiliarOption;
   second: FamiliarOption;
   customIngredients: Array<{ ingredient: IngredientResponse; half_side: HalfSide }>;
-  extraCheeseQty: number;
+  extraCheeseQty: 0 | 1;
   computedUnitPrice: number;
 }
 
@@ -65,7 +65,7 @@ export function HalfAndHalfModal({
   const [secondVariantId, setSecondVariantId] = useState<string>('');
   const [firstCustomIds, setFirstCustomIds] = useState<string[]>([]);
   const [secondCustomIds, setSecondCustomIds] = useState<string[]>([]);
-  const [extraCheeseQty, setExtraCheeseQty] = useState(0);
+  const [hasExtraCheese, setHasExtraCheese] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -73,7 +73,7 @@ export function HalfAndHalfModal({
       setSecondVariantId(familiarOptions[1]?.variant.id ?? familiarOptions[0]?.variant.id ?? '');
       setFirstCustomIds([]);
       setSecondCustomIds([]);
-      setExtraCheeseQty(0);
+      setHasExtraCheese(false);
     }
   }, [open, familiarOptions]);
 
@@ -89,7 +89,8 @@ export function HalfAndHalfModal({
     firstSelected && secondSelected
       ? Math.max(Number(firstSelected.variant.price), Number(secondSelected.variant.price))
       : 0;
-  const totalUnitPrice = baseMaxPrice + extraCheeseQty * Number(catalog.extra_cheese_price);
+  const totalUnitPrice =
+    baseMaxPrice + (hasExtraCheese ? Number(catalog.extra_cheese_price) : 0);
 
   const toggleCustomForSide = (side: 'FIRST_HALF' | 'SECOND_HALF', ingId: string) => {
     const setter = side === 'FIRST_HALF' ? setFirstCustomIds : setSecondCustomIds;
@@ -131,7 +132,7 @@ export function HalfAndHalfModal({
       first: firstSelected,
       second: secondSelected,
       customIngredients,
-      extraCheeseQty,
+      extraCheeseQty: hasExtraCheese ? 1 : 0,
       computedUnitPrice: baseMaxPrice,
     });
   };
@@ -283,37 +284,21 @@ export function HalfAndHalfModal({
           </div>
         )}
 
-        {/* Extra cheese */}
-        <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/50 px-3 py-2">
+        {/* Optional extra cheese (binary: 0 or 1) */}
+        <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/50 px-3 py-2 lg:min-h-[38px]">
           <div>
-            <p className="text-xs font-semibold text-ink">Queso extra</p>
-            <p className="text-[11px] tabular-nums text-ink-muted">
-              +S/ {catalog.extra_cheese_price} por porción
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Disminuir queso extra mitad y mitad"
-              disabled={extraCheeseQty <= 0}
-              onClick={() => setExtraCheeseQty((q) => Math.max(0, q - 1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink disabled:opacity-40"
-            >
-              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <span className="w-5 text-center text-sm font-semibold tabular-nums">
-              {extraCheeseQty}
+            <span className="block text-xs font-semibold text-ink">Queso extra</span>
+            <span className="block text-[11px] tabular-nums text-ink-muted">
+              +S/ {catalog.extra_cheese_price}
             </span>
-            <button
-              type="button"
-              aria-label="Aumentar queso extra mitad y mitad"
-              onClick={() => setExtraCheeseQty((q) => q + 1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
           </div>
-        </div>
+          <input
+            type="checkbox"
+            checked={hasExtraCheese}
+            onChange={(e) => setHasExtraCheese(e.target.checked)}
+            className="h-4 w-4 accent-[var(--accent-primary)]"
+          />
+        </label>
       </div>
     </Modal>
   );

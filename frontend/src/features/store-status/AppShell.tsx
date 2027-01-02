@@ -92,11 +92,17 @@ export function AppShell() {
       {/* Desktop Collapsible Sidebar (>= 1024px) */}
       <aside
         aria-label="Navegación principal"
-        className={`no-print hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-150 lg:flex ${
+        className={`no-print hidden shrink-0 border-r border-border bg-surface transition-[width] duration-150 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:self-start ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[240px]'
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-border px-3">
+        <div
+          className={`shrink-0 border-b border-border ${
+            sidebarCollapsed
+              ? 'flex flex-col items-center justify-center gap-1.5 px-2 py-2'
+              : 'flex h-14 items-center justify-between px-3'
+          }`}
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               aria-hidden="true"
@@ -125,7 +131,7 @@ export function AppShell() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Secciones disponibles">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2" aria-label="Secciones disponibles">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -156,7 +162,7 @@ export function AppShell() {
           })}
         </nav>
 
-        <div className="border-t border-border p-2.5">
+        <div className="shrink-0 border-t border-border p-2.5">
           {!sidebarCollapsed && user && isStaffRole(user.role) && (
             <div className="mb-2 px-1">
               <p className="truncate text-sm font-medium text-ink">{user.full_name}</p>
