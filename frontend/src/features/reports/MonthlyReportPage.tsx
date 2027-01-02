@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Printer, RefreshCw, Send } from 'lucide-react';
 import { ApiError } from '../../api/httpClient';
 import { reportsApi } from '../../api/reportsApi';
@@ -15,6 +15,8 @@ import { useAuth } from '../auth/AuthContext';
 import './reportPrintA4.css';
 
 const DYNAMIC_PRINT_PAGE_STYLE_ID = 'gonrod-dynamic-print-page';
+const PRINT_JOB_ATTR = 'data-gonrod-print-job';
+const FOCUS_FALLBACK_DELAY_MS = 250;
 
 const MONTH_NAMES = [
   'Enero',
@@ -59,18 +61,26 @@ const SIZE_LABELS: Record<string, string> = {
   FAMILIAR: 'Familiar',
 };
 
-function applyA4PrintPageRule(): void {
+function applyA4PrintPageRule(jobToken: string): void {
   let styleEl = document.getElementById(DYNAMIC_PRINT_PAGE_STYLE_ID);
   if (!styleEl) {
     styleEl = document.createElement('style');
     styleEl.id = DYNAMIC_PRINT_PAGE_STYLE_ID;
     document.head.appendChild(styleEl);
   }
+  styleEl.setAttribute(PRINT_JOB_ATTR, jobToken);
   styleEl.textContent = '@page { size: A4 portrait; margin: 12mm; }';
 }
 
-function clearDynamicPrintPageRule(): void {
-  document.getElementById(DYNAMIC_PRINT_PAGE_STYLE_ID)?.remove();
+function clearDynamicPrintPageRule(jobToken?: string): void {
+  const styleEl = document.getElementById(DYNAMIC_PRINT_PAGE_STYLE_ID);
+  if (!styleEl) {
+    return;
+  }
+  if (jobToken && styleEl.getAttribute(PRINT_JOB_ATTR) !== jobToken) {
+    return;
+  }
+  styleEl.remove();
 }
 
 export function MonthlyReportPage() {
@@ -83,6 +93,17 @@ export function MonthlyReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [telegramSending, setTelegramSending] = useState(false);
   const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
+  const activeDetachRef = useRef<(() => void) | null>(null);
+  const activeJobTokenRef = useRef<string | null>(null);
+  const jobSeqRef = useRef(0);
+
+  const clearFallbackTimer = useCallback(() => {
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+  }, []);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -108,30 +129,85 @@ export function MonthlyReportPage() {
 
   useEffect(() => {
     return () => {
-      document.body.classList.remove('printing-report-a4');
-      clearDynamicPrintPageRule();
+      activeDetachRef.current?.();
+      clearFallbackTimer();
+      const jobToken = activeJobTokenRef.current;
+      if (jobToken && document.body.getAttribute(PRINT_JOB_ATTR) === jobToken) {
+        document.body.classList.remove('printing-report-a4');
+        document.body.removeAttribute(PRINT_JOB_ATTR);
+        clearDynamicPrintPageRule(jobToken);
+        activeJobTokenRef.current = null;
+      }
     };
-  }, []);
+  }, [clearFallbackTimer]);
 
   const handlePrintA4 = () => {
+    // Cancel any leftover listeners/timers from a previous A4 print job
+    activeDetachRef.current?.();
+    clearFallbackTimer();
+
+    jobSeqRef.current += 1;
+    const jobToken = `report-a4-${Date.now()}-${jobSeqRef.current}`;
+    activeJobTokenRef.current = jobToken;
+
+    document.body.setAttribute(PRINT_JOB_ATTR, jobToken);
     document.body.classList.remove('printing-thermal-58mm');
     document.body.classList.add('printing-report-a4');
-    applyA4PrintPageRule();
+    applyA4PrintPageRule(jobToken);
 
-    const cleanup = () => {
-      document.body.classList.remove('printing-report-a4');
-      clearDynamicPrintPageRule();
+    let cleanedUp = false;
+
+    const detach = () => {
+      clearFallbackTimer();
       window.removeEventListener('afterprint', cleanup);
+      window.removeEventListener('focus', handleWindowFocus);
+      if (activeDetachRef.current === detach) {
+        activeDetachRef.current = null;
+      }
     };
 
+    const cleanup = () => {
+      if (cleanedUp) {
+        return;
+      }
+      cleanedUp = true;
+      detach();
+      // Preserve print DOM state if another print job already took ownership
+      if (document.body.getAttribute(PRINT_JOB_ATTR) !== jobToken) {
+        return;
+      }
+      document.body.classList.remove('printing-report-a4');
+      document.body.removeAttribute(PRINT_JOB_ATTR);
+      clearDynamicPrintPageRule(jobToken);
+      if (activeJobTokenRef.current === jobToken) {
+        activeJobTokenRef.current = null;
+      }
+    };
+
+    const handleWindowFocus = () => {
+      if (cleanedUp) {
+        return;
+      }
+      clearFallbackTimer();
+      fallbackTimerRef.current = window.setTimeout(() => {
+        fallbackTimerRef.current = null;
+        const isPrintMediaActive =
+          typeof window.matchMedia === 'function' && window.matchMedia('print').matches;
+        if (!isPrintMediaActive) {
+          cleanup();
+        }
+      }, FOCUS_FALLBACK_DELAY_MS);
+    };
+
+    activeDetachRef.current = detach;
     window.addEventListener('afterprint', cleanup);
+    window.addEventListener('focus', handleWindowFocus);
     try {
       window.print();
     } catch (err) {
       console.error('[MonthlyReportPage] window.print failed:', err);
       cleanup();
     }
-    window.setTimeout(cleanup, 1000);
   };
 
   const handleSendDailyTelegram = async () => {
