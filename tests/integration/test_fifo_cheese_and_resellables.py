@@ -4,11 +4,19 @@ from typing import Any
 
 import httpx
 import pytest
+from app.core.security import generate_mcp_pat
+from app.mcp_server import tools_write
+from app.mcp_server.server import McpAuthContext, bind_mcp_runtime
+from app.modules.auth.models import McpApiToken, McpPendingAction
+from app.modules.auth.schemas import CurrentUserDTO
 from app.modules.catalog.models import Ingredient, Product, ProductVariant
 from app.modules.inventory.models import DoughBatch, DoughStock
-from app.modules.orders.models import ResellableItem
-from conftest import auth_headers_for
-from sqlalchemy import func, select
+from app.modules.orders.models import OrderItem, ResellableItem
+from app.realtime.ws_manager import WebSocketManager
+from conftest import EditableClock, auth_headers_for
+from fastmcp.exceptions import ToolError
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 pytestmark = pytest.mark.asyncio
@@ -347,3 +355,106 @@ async def test_unitary_resellable_pool_creation_and_resale_without_reconsuming_s
     )
     assert med_dough_after == med_dough_before == 8
     assert cheese_after == cheese_before == 1690
+
+
+async def test_extra_cheese_qty_binary_enforced_in_rest_mcp_and_postgres(
+    async_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    user_factory: Any,
+    clock: EditableClock,
+) -> None:
+    """extra_cheese_qty is strictly binary (0 or 1) across REST, MCP and PostgreSQL CHECK."""
+    owner = await user_factory("cheese_limit_owner", role="OWNER")
+    headers = auth_headers_for(owner)
+    variants = await _get_variant_map(session_factory)
+    americana_personal = variants[("Americana", "PERSONAL")]
+
+    # 1. REST rejects extra_cheese_qty = 2 with HTTP 422
+    rest_bad = await async_client.post(
+        "/api/v1/orders",
+        headers=headers,
+        json={
+            "order_type": "DINE_IN",
+            "items": [
+                {
+                    "product_variant_id": str(americana_personal.id),
+                    "quantity": 1,
+                    "extra_cheese_qty": 2,
+                }
+            ],
+            "initial_payments": [],
+        },
+    )
+    assert rest_bad.status_code == 422
+
+    # 2. MCP create_order rejects extra_cheese_qty = 2 with ToolError and creates no draft
+    _plain, prefix, token_hash = generate_mcp_pat()
+    async with session_factory() as session:
+        pat = McpApiToken(
+            user_id=owner.id,
+            label="PAT extra cheese test",
+            token_prefix=prefix,
+            token_hash=token_hash,
+        )
+        session.add(pat)
+        await session.commit()
+        await session.refresh(pat)
+        mcp_ctx = McpAuthContext(
+            user=CurrentUserDTO.model_validate(owner),
+            mcp_token_id=pat.id,
+        )
+
+    with (
+        bind_mcp_runtime(
+            auth_context=mcp_ctx,
+            session_factory=session_factory,
+            clock=clock,
+            websocket_manager=WebSocketManager(),
+        ),
+        pytest.raises(ToolError, match="extra_cheese_qty"),
+    ):
+        await tools_write.create_order(
+            order_type="DINE_IN",
+            items=[
+                {
+                    "product_variant_id": str(americana_personal.id),
+                    "quantity": 1,
+                    "extra_cheese_qty": 2,
+                }
+            ],
+        )
+
+    async with session_factory() as session:
+        pending_count = (
+            await session.execute(select(func.count()).select_from(McpPendingAction))
+        ).scalar_one()
+        assert pending_count == 0
+
+    # 3. REST accepts extra_cheese_qty = 1 and PostgreSQL CHECK rejects direct UPDATE to 2
+    rest_ok = await async_client.post(
+        "/api/v1/orders",
+        headers=headers,
+        json={
+            "order_type": "DINE_IN",
+            "items": [
+                {
+                    "product_variant_id": str(americana_personal.id),
+                    "quantity": 1,
+                    "extra_cheese_qty": 1,
+                }
+            ],
+            "initial_payments": [],
+        },
+    )
+    assert rest_ok.status_code == 201
+    created_item_id = rest_ok.json()["items"][0]["id"]
+
+    async with session_factory() as session:
+        with pytest.raises(IntegrityError):
+            await session.execute(
+                update(OrderItem)
+                .where(OrderItem.id == created_item_id)
+                .values(extra_cheese_qty=2)
+            )
+            await session.flush()
+        await session.rollback()

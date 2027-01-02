@@ -84,7 +84,7 @@ async def test_ddl_integrity_constraints_and_zero_create_all(
         version = (
             await session.execute(text("SELECT version_num FROM alembic_version"))
         ).scalar_one()
-        assert version == "0004_report_deliveries"
+        assert version == "0005_limit_extra_cheese_qty"
 
         tables = {
             row[0]

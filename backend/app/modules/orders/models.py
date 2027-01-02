@@ -96,7 +96,10 @@ class OrderItem(Base):
     __table_args__ = (
         CheckConstraint("unit_price_snapshot >= 0", name="ck_order_items_unit_price_non_neg"),
         CheckConstraint("quantity > 0", name="ck_order_items_quantity_pos"),
-        CheckConstraint("extra_cheese_qty >= 0", name="ck_order_items_extra_cheese_qty_non_neg"),
+        CheckConstraint(
+            "extra_cheese_qty IN (0, 1)",
+            name="ck_order_items_extra_cheese_qty_binary",
+        ),
         CheckConstraint(
             "extra_cheese_unit_price >= 0",
             name="ck_order_items_extra_cheese_price_non_neg",

@@ -53,6 +53,7 @@ from app.modules.orders.service import OrderService
 from app.modules.store.models import BusinessSettings, StorePause, StoreSession
 from app.realtime.ws_manager import WebSocketManager
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 NOW = datetime(2026, 12, 30, 22, 0, tzinfo=UTC)  # 17:00 Lima -> business_date 2026-12-30
 TODAY = date(2026, 12, 30)
@@ -584,6 +585,12 @@ def test_schema_has_no_circular_fk_and_enforces_resellable_and_payment_checks() 
     fk_targets = {fk.column.table.name for fk in order_items_table.foreign_keys}
     assert "resellable_items" not in fk_targets
     assert "resellable_item_id" not in order_items_table.c
+    order_item_checks = [
+        str(c.sqltext)
+        for c in order_items_table.constraints
+        if hasattr(c, "sqltext")
+    ]
+    assert any("extra_cheese_qty IN (0, 1)" in sql for sql in order_item_checks)
 
     resellables_table = Base.metadata.tables["resellable_items"]
     partial_indexes = {
@@ -840,7 +847,7 @@ async def test_custom_pizza_enforces_4_full_or_2_per_half_and_extra_cheese_never
             items=[
                 OrderItemCreateInput(
                     product_variant_id=world.custom_variants["PERSONAL"].id,
-                    extra_cheese_qty=2,
+                    extra_cheese_qty=1,
                     custom_base_ingredients=[
                         CustomBaseIngredientInput(ingredient_id=ing.id) for ing in opts[:4]
                     ],
@@ -852,8 +859,8 @@ async def test_custom_pizza_enforces_4_full_or_2_per_half_and_extra_cheese_never
         ),
         _actor(),
     )
-    # 17.00 base + 2*5.00 extra cheese + 2*2.00 extra ingredient = 31.00
-    assert Decimal(detail.total_amount) == Decimal("31.00")
+    # 17.00 base + 1*5.00 extra cheese + 2*2.00 extra ingredient = 26.00
+    assert Decimal(detail.total_amount) == Decimal("26.00")
     assert world.cheese.current_stock == 5000 - 60  # Base 60g consumed without error
 
 
@@ -1217,3 +1224,93 @@ def test_orders_and_resellables_http_router_status_codes_and_rbac() -> None:
             json={"reason": "No permitido", "pizza_dispositions": []},
         )
         assert r_waiter_cancel.status_code == 403
+
+
+def test_extra_cheese_qty_limited_to_binary_in_rest_and_mcp() -> None:
+    from app.mcp_server.tools_write import _build_order_item_input
+    from app.modules.catalog.schemas import (
+        CatalogResponse,
+        ProductResponse,
+        VariantResponse,
+    )
+
+    service, world, _, _, _ = _build_order_service()
+    variant = world.americana_variants["PERSONAL"]
+
+    # Pydantic schema accepts only 0 or 1
+    assert (
+        OrderItemCreateInput(product_variant_id=variant.id, extra_cheese_qty=0).extra_cheese_qty
+        == 0
+    )
+    assert (
+        OrderItemCreateInput(product_variant_id=variant.id, extra_cheese_qty=1).extra_cheese_qty
+        == 1
+    )
+    with pytest.raises(ValidationError):
+        OrderItemCreateInput(product_variant_id=variant.id, extra_cheese_qty=2)
+    with pytest.raises(ValidationError):
+        OrderItemCreateInput(product_variant_id=variant.id, extra_cheese_qty=-1)
+
+    # REST endpoint returns 422 when extra_cheese_qty >= 2
+    app = create_app()
+    app.state.skip_bootstrap = True
+    app.dependency_overrides[get_order_service] = lambda: service
+    app.dependency_overrides[get_current_user] = lambda: _actor("CASHIER")
+
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/v1/orders",
+            json={
+                "order_type": "DINE_IN",
+                "items": [
+                    {
+                        "product_variant_id": str(variant.id),
+                        "quantity": 1,
+                        "extra_cheese_qty": 2,
+                    }
+                ],
+                "initial_payments": [],
+            },
+        )
+        assert res.status_code == 422
+
+    # MCP item builder rejects extra_cheese_qty >= 2, < 0 or bool
+    catalog = CatalogResponse(
+        products=[
+            ProductResponse(
+                id=variant.product_id,
+                name="Americana",
+                category="PIZZA",
+                is_customizable=False,
+                included_ingredients_limit=0,
+                sort_order=1,
+                is_active=True,
+                base_ingredient_ids=[],
+                variants=[
+                    VariantResponse(
+                        id=variant.id,
+                        product_id=variant.product_id,
+                        size_code="PERSONAL",
+                        price=Decimal("12.00"),
+                        dough_stock_id=variant.dough_stock_id,
+                        is_active=True,
+                    )
+                ],
+            )
+        ],
+        ingredients=[],
+        extra_cheese_price=Decimal("5.00"),
+    )
+    for invalid_qty in (2, -1, True):
+        with pytest.raises(ValidationAppError):
+            _build_order_item_input(
+                {"product_variant_id": str(variant.id), "extra_cheese_qty": invalid_qty},
+                catalog,
+                {},
+            )
+    valid_mcp_item = _build_order_item_input(
+        {"product_variant_id": str(variant.id), "extra_cheese_qty": 1},
+        catalog,
+        {},
+    )
+    assert valid_mcp_item.extra_cheese_qty == 1
