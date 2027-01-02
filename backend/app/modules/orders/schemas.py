@@ -50,7 +50,7 @@ class OrderItemCreateInput(BaseModel):
     second_product_variant_id: UUID | None = None
     resellable_item_id: UUID | None = None
     quantity: int = Field(default=1, gt=0)
-    extra_cheese_qty: int = Field(default=0, ge=0)
+    extra_cheese_qty: int = Field(default=0, ge=0, le=1)
     deduct_box_override: bool | None = None
     custom_base_ingredients: list[CustomBaseIngredientInput] = Field(default_factory=list)
     extra_ingredients: list[ExtraIngredientInput] = Field(default_factory=list)

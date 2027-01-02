@@ -744,12 +744,28 @@ def _build_order_item_input(
         else:
             raise ValidationAppError("Formato inválido en extra_ingredients.")
 
+    raw_extra_cheese = raw_item.get("extra_cheese_qty", 0)
+    if isinstance(raw_extra_cheese, bool):
+        raise ValidationAppError(
+            "extra_cheese_qty debe ser 0 o 1 (máximo 1 queso extra por pizza)."
+        )
+    try:
+        extra_cheese_qty = int(raw_extra_cheese)
+    except (ValueError, TypeError) as exc:
+        raise ValidationAppError(
+            "extra_cheese_qty debe ser 0 o 1 (máximo 1 queso extra por pizza)."
+        ) from exc
+    if extra_cheese_qty < 0 or extra_cheese_qty > 1:
+        raise ValidationAppError(
+            "extra_cheese_qty debe ser 0 o 1 (máximo 1 queso extra por pizza)."
+        )
+
     return OrderItemCreateInput(
         product_variant_id=var1.id,
         second_product_variant_id=second_variant_uuid,
         resellable_item_id=resellable_uuid,
         quantity=int(raw_item.get("quantity", 1)),
-        extra_cheese_qty=int(raw_item.get("extra_cheese_qty", 0)),
+        extra_cheese_qty=extra_cheese_qty,
         deduct_box_override=raw_item.get("deduct_box_override"),
         custom_base_ingredients=custom_inputs,
         extra_ingredients=extra_inputs,
