@@ -53,7 +53,7 @@ export interface CheckoutPanelProps {
   retryingDraftId: string | null;
   onOrderTypeChange: (next: OrderType) => void;
   onUpdateItemQty: (localId: string, delta: number) => void;
-  onUpdateItemExtraCheese: (localId: string, delta: number) => void;
+  onToggleItemExtraCheese: (localId: string, enabled: boolean) => void;
   onToggleItemBox: (localId: string, includeBox: boolean) => void;
   onRemoveItem: (localId: string) => void;
   onClearCart: () => void;
@@ -82,7 +82,7 @@ export function CheckoutPanel({
   retryingDraftId,
   onOrderTypeChange,
   onUpdateItemQty,
-  onUpdateItemExtraCheese,
+  onToggleItemExtraCheese,
   onToggleItemBox,
   onRemoveItem,
   onClearCart,
@@ -484,9 +484,9 @@ export function CheckoutPanel({
                             Base: {item.custom_base_ingredients.map((i) => i.name).join(', ')}
                           </p>
                         )}
-                        {item.extra_cheese_qty > 0 && (
+                        {item.extra_cheese_qty === 1 && (
                           <p className="mt-0.5 text-[11px] text-primary-ink">
-                            + Queso extra x{item.extra_cheese_qty}
+                            + Queso extra
                           </p>
                         )}
                       </div>
@@ -528,24 +528,25 @@ export function CheckoutPanel({
 
                       <div className="flex items-center gap-1.5">
                         {isPizza && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateItemExtraCheese(
-                                item.localId,
-                                item.extra_cheese_qty > 0 ? -1 : 1,
-                              )
-                            }
-                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                              item.extra_cheese_qty > 0
+                          <label
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                              item.extra_cheese_qty === 1
                                 ? 'border-primary bg-primary-soft text-primary-ink'
                                 : 'border-border bg-surface text-ink-muted hover:text-ink'
                             }`}
                           >
-                            {item.extra_cheese_qty > 0
-                              ? `Queso x${item.extra_cheese_qty}`
-                              : '+Queso'}
-                          </button>
+                            <input
+                              type="checkbox"
+                              checked={item.extra_cheese_qty === 1}
+                              onChange={(e) =>
+                                onToggleItemExtraCheese(item.localId, e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                            />
+                            <span className="tabular-nums">
+                              Queso extra (+S/ {formatMoney(item.extra_cheese_unit_price)})
+                            </span>
+                          </label>
                         )}
                         <button
                           type="button"

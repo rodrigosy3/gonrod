@@ -666,7 +666,7 @@ export interface OrderItemCreateInput {
   second_product_variant_id?: string | null;
   resellable_item_id?: string | null;
   quantity?: number;
-  extra_cheese_qty?: number;
+  extra_cheese_qty?: 0 | 1;
   deduct_box_override?: boolean | null;
   custom_base_ingredients?: CustomBaseIngredientInput[];
   extra_ingredients?: ExtraIngredientInput[];

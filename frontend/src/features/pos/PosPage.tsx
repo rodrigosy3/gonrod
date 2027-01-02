@@ -536,13 +536,13 @@ export function PosPage() {
                   ),
                 )
               }
-              onUpdateItemExtraCheese={(localId, delta) =>
+              onToggleItemExtraCheese={(localId, enabled) =>
                 setCartItems((prev) =>
                   prev.map((item) =>
                     item.localId === localId
                       ? {
                           ...item,
-                          extra_cheese_qty: Math.max(0, item.extra_cheese_qty + delta),
+                          extra_cheese_qty: enabled ? 1 : 0,
                         }
                       : item,
                   ),

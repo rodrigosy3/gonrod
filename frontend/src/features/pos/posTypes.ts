@@ -23,7 +23,7 @@ export interface CartItem {
   title: string;
   baseUnitPrice: number;
   quantity: number;
-  extra_cheese_qty: number;
+  extra_cheese_qty: 0 | 1;
   extra_cheese_unit_price: number;
   includeBoxForTakeout: boolean;
   custom_base_ingredients: Array<CustomBaseIngredientInput & { name: string }>;
@@ -128,7 +128,7 @@ export function cartItemToOrderInput(item: CartItem, orderType: OrderType): Orde
     second_product_variant_id: item.second_product_variant_id,
     resellable_item_id: item.resellable_item_id,
     quantity: item.resellable_item_id ? 1 : item.quantity,
-    extra_cheese_qty: item.extra_cheese_qty,
+    extra_cheese_qty: item.extra_cheese_qty ? 1 : 0,
     deduct_box_override: deductBoxOverride,
     custom_base_ingredients: item.custom_base_ingredients.map((c) => ({
       ingredient_id: c.ingredient_id,

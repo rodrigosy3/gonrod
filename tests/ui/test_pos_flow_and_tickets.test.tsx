@@ -981,4 +981,116 @@ describe('Handoff 07 — POS Rápido, Mitad y Mitad, Pool Revendible, IndexedDB 
       });
     }
   });
+
+  it('trata queso extra como toggle binario (0 o 1) en carta, Personalizada y Mitad y Mitad sin permitir >= 2', async () => {
+    const user = userEvent.setup();
+    const catalog = createMockCatalog();
+    const createdPayloads: OrderCreateRequest[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/auth/refresh')) return jsonResponse(makeToken('CASHIER'), 200);
+        if (url.endsWith('/auth/ws-ticket'))
+          return jsonResponse({ ticket: 'ws_t_cheese', expires_in: 30 }, 201);
+        if (url.endsWith('/store/status')) return jsonResponse(makeStoreStatus(), 200);
+        if (url.endsWith('/inventory/summary')) return jsonResponse(makeInventorySummary(), 200);
+        if (url.endsWith('/catalog')) return jsonResponse(catalog, 200);
+        if (url.includes('/resellables')) return jsonResponse([], 200);
+        if (url.endsWith('/orders') && init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as OrderCreateRequest;
+          createdPayloads.push(body);
+          return jsonResponse(makeOrderDetail({ order_number: 21 }), 201);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/pos']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    // 1. Standard pizza in cart: binary checkbox toggles 0 -> 1 -> 0
+    await user.click(
+      await screen.findByRole('button', { name: /Americana Mediana S\/ 26\.00/i }),
+    );
+    const cartList = screen.getByRole('list', { name: /Ítems del pedido/i });
+    const cartCheeseCheckbox = within(cartList).getByRole('checkbox', {
+      name: /Queso extra \(\+S\/ 5\.00\)/i,
+    });
+    expect(cartCheeseCheckbox).not.toBeChecked();
+    expect(screen.getByTestId('pos-checkout-total')).toHaveTextContent('S/ 26.00');
+
+    await user.click(cartCheeseCheckbox);
+    expect(cartCheeseCheckbox).toBeChecked();
+    expect(screen.getByTestId('pos-checkout-total')).toHaveTextContent('S/ 31.00');
+
+    await user.click(cartCheeseCheckbox);
+    expect(cartCheeseCheckbox).not.toBeChecked();
+    expect(screen.getByTestId('pos-checkout-total')).toHaveTextContent('S/ 26.00');
+
+    // 2. CustomPizzaModal: single checkbox, no increment/decrement buttons
+    await user.click(
+      screen.getByRole('button', { name: /Personalizada Mediana S\/ 32\.00/i }),
+    );
+    const customDialog = await screen.findByRole('dialog');
+    expect(within(customDialog).queryByRole('button', { name: /Aumentar queso extra/i })).toBeNull();
+    expect(within(customDialog).queryByRole('button', { name: /Disminuir queso extra/i })).toBeNull();
+
+    const customIngGroup = within(customDialog).getByRole('group', {
+      name: /Opciones de ingredientes para pizza Personalizada/i,
+    });
+    await user.click(within(customIngGroup).getAllByRole('button')[0]);
+
+    const customCheeseCheckbox = within(customDialog).getByRole('checkbox', {
+      name: /Queso extra/i,
+    });
+    expect(customCheeseCheckbox).not.toBeChecked();
+    await user.click(customCheeseCheckbox);
+    expect(customCheeseCheckbox).toBeChecked();
+    expect(within(customDialog).getByText(/Total ítem: S\/ 37\.00/i)).toBeInTheDocument();
+
+    await user.click(within(customDialog).getByRole('button', { name: /Agregar personalizada/i }));
+
+    // 3. HalfAndHalfModal: single checkbox, no increment/decrement buttons
+    await user.click(screen.getByRole('button', { name: /Mitad y Mitad \(Familiar\)/i }));
+    const halfDialog = await screen.findByRole('dialog');
+    expect(
+      within(halfDialog).queryByRole('button', { name: /Aumentar queso extra/i }),
+    ).toBeNull();
+    expect(
+      within(halfDialog).queryByRole('button', { name: /Disminuir queso extra/i }),
+    ).toBeNull();
+
+    await user.selectOptions(
+      within(halfDialog).getByLabelText('1ra mitad (Familiar)'),
+      'var-americana-familiar',
+    );
+    await user.selectOptions(
+      within(halfDialog).getByLabelText('2da mitad (Familiar)'),
+      'var-suprema-familiar',
+    );
+
+    const halfCheeseCheckbox = within(halfDialog).getByRole('checkbox', {
+      name: /Queso extra/i,
+    });
+    expect(halfCheeseCheckbox).not.toBeChecked();
+    await user.click(halfCheeseCheckbox);
+    expect(halfCheeseCheckbox).toBeChecked();
+    expect(within(halfDialog).getByText(/Precio Familiar: S\/ 53\.00/i)).toBeInTheDocument();
+
+    await user.click(within(halfDialog).getByRole('button', { name: /Agregar Mitad y Mitad/i }));
+
+    // Total: 26.00 (no extra cheese) + 37.00 (32 + 5) + 53.00 (48 + 5) = 116.00
+    expect(screen.getByTestId('pos-checkout-total')).toHaveTextContent('S/ 116.00');
+
+    // Submit order and assert strict binary extra_cheese_qty (0 or 1)
+    await user.click(screen.getByRole('button', { name: /Cobrar Efectivo/i }));
+    await waitFor(() => expect(createdPayloads).toHaveLength(1));
+
+    expect(createdPayloads[0].items.map((item) => item.extra_cheese_qty)).toEqual([0, 1, 1]);
+  });
 });

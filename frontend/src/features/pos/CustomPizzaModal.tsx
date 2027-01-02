@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type {
   IngredientResponse,
   MoneyString,
@@ -14,7 +14,7 @@ export interface CustomPizzaConfirmPayload {
   product: ProductResponse;
   variant: VariantResponse;
   selectedIngredients: IngredientResponse[];
-  extraCheeseQty: number;
+  extraCheeseQty: 0 | 1;
 }
 
 export interface CustomPizzaModalProps {
@@ -37,7 +37,7 @@ export function CustomPizzaModal({
   onConfirm,
 }: CustomPizzaModalProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [extraCheeseQty, setExtraCheeseQty] = useState(0);
+  const [hasExtraCheese, setHasExtraCheese] = useState(false);
 
   const maxLimit = product?.included_ingredients_limit || 4;
 
@@ -53,7 +53,7 @@ export function CustomPizzaModal({
   useEffect(() => {
     if (open) {
       setSelectedIds([]);
-      setExtraCheeseQty(0);
+      setHasExtraCheese(false);
     }
   }, [open, variant?.id]);
 
@@ -64,7 +64,7 @@ export function CustomPizzaModal({
   const reachedLimit = selectedIds.length >= maxLimit;
   const sizeLabel = variant.size_code ? SIZE_FULL_LABELS[variant.size_code as SizeCode] : '';
   const unitPrice =
-    Number(variant.price) + extraCheeseQty * Number(extraCheesePrice);
+    Number(variant.price) + (hasExtraCheese ? Number(extraCheesePrice) : 0);
 
   const toggleIngredient = (ingredientId: string) => {
     setSelectedIds((prev) => {
@@ -84,7 +84,7 @@ export function CustomPizzaModal({
       product,
       variant,
       selectedIngredients: selected,
-      extraCheeseQty,
+      extraCheeseQty: hasExtraCheese ? 1 : 0,
     });
   };
 
@@ -149,37 +149,21 @@ export function CustomPizzaModal({
           })}
         </div>
 
-        {/* Optional extra cheese */}
-        <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/50 px-3 py-2">
+        {/* Optional extra cheese (binary: 0 or 1) */}
+        <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/50 px-3 py-2 lg:min-h-[38px]">
           <div>
-            <p className="text-xs font-semibold text-ink">Queso extra</p>
-            <p className="text-[11px] tabular-nums text-ink-muted">
-              +S/ {extraCheesePrice} por porción
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Disminuir queso extra"
-              disabled={extraCheeseQty <= 0}
-              onClick={() => setExtraCheeseQty((q) => Math.max(0, q - 1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink disabled:opacity-40"
-            >
-              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <span className="w-5 text-center text-sm font-semibold tabular-nums">
-              {extraCheeseQty}
+            <span className="block text-xs font-semibold text-ink">Queso extra</span>
+            <span className="block text-[11px] tabular-nums text-ink-muted">
+              +S/ {extraCheesePrice}
             </span>
-            <button
-              type="button"
-              aria-label="Aumentar queso extra"
-              onClick={() => setExtraCheeseQty((q) => q + 1)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
           </div>
-        </div>
+          <input
+            type="checkbox"
+            checked={hasExtraCheese}
+            onChange={(e) => setHasExtraCheese(e.target.checked)}
+            className="h-4 w-4 accent-[var(--accent-primary)]"
+          />
+        </label>
       </div>
     </Modal>
   );
