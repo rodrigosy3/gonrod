@@ -70,6 +70,14 @@
 - **Documentación oficial:** [pytest](https://docs.pytest.org/) | [Ruff](https://docs.astral.sh/ruff/)
 </details>
 
+<details>
+<summary><strong>Playwright (Python)</strong> — Pruebas automatizadas E2E de navegador real</summary>
+
+- **Qué es:** Librería de automatización de navegadores reales (Chromium / Edge) con API en Python, declarada bajo el grupo opcional `e2e` en `backend/pyproject.toml`.
+- **Propósito en gonrod:** Verificar de extremo a extremo sobre el stack vivo el flujo crítico POS -> WebSocket por ticket efímero -> impresión térmica CSS `@media print` 58 mm vs. reporte A4 -> cuadre diario de caja e inventario en `tests/e2e/`.
+- **Documentación oficial:** [Playwright Python Docs](https://playwright.dev/python/)
+</details>
+
 ---
 
 ## 2. Base de Datos y Persistencia

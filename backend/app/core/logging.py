@@ -14,3 +14,4 @@ def configure_logging(level: str = "INFO") -> None:
     # Prevent verbose query/header dumps from third-party loggers
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

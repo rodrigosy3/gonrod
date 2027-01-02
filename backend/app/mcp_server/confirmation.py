@@ -13,7 +13,7 @@ from mcp import MCPError
 from mcp import types as mcp_types
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationAppError
 from app.mcp_server.server import (
@@ -88,6 +88,25 @@ def get_action_handler(action_type: str) -> RegisteredActionHandler:
     if handler is None:
         raise NotFoundError(f"Tipo de acción pendiente no soportado: '{action_type}'.")
     return handler
+
+
+class _SavepointSessionProxy:
+    """Keep domain service commit/rollback scoped to a SAVEPOINT without dropping outer locks."""
+
+    def __init__(self, session: AsyncSession, savepoint: AsyncSessionTransaction) -> None:
+        self._session = session
+        self._savepoint = savepoint
+
+    async def commit(self) -> None:
+        if self._savepoint.is_active:
+            await self._session.flush()
+
+    async def rollback(self) -> None:
+        if self._savepoint.is_active:
+            await self._savepoint.rollback()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._session, name)
 
 
 class McpPendingActionRepository:
@@ -295,7 +314,12 @@ async def request_or_execute_confirmed_action(
                 "message": "La operación fue cancelada o rechazada por el usuario.",
             }
         async with open_mcp_session() as exec_session:
-            domain_result = await handler.executor(exec_session, auth_ctx.user, payload)
+            try:
+                domain_result = await handler.executor(exec_session, auth_ctx.user, payload)
+                await exec_session.commit()
+            except Exception:
+                await exec_session.rollback()
+                raise
         return {
             "status": "EXECUTED",
             "confirmation_mode": "ELICITATION",
@@ -422,16 +446,27 @@ async def confirm_pending_action(
             refreshed = await repo.get_for_user(action_uuid, effective_auth.user.id)
             return _rejection_from_state(refreshed, now, action_uuid)
 
+        has_savepoint = callable(getattr(session, "begin_nested", None))
         try:
-            domain_result = await handler.executor(
-                session,
-                effective_auth.user,
-                claimed.payload,
-            )
+            if has_savepoint:
+                async with session.begin_nested() as savepoint:
+                    scoped_session = _SavepointSessionProxy(session, savepoint)
+                    domain_result = await handler.executor(
+                        scoped_session,  # type: ignore[arg-type]
+                        effective_auth.user,
+                        claimed.payload,
+                    )
+            else:
+                domain_result = await handler.executor(
+                    session,
+                    effective_auth.user,
+                    claimed.payload,
+                )
         except Exception:
-            await session.rollback()
-            try:
+            if not has_savepoint:
+                await session.rollback()
                 await repo.mark_used(action_uuid, effective_auth.user.id, now)
+            try:
                 await session.commit()
             except Exception:
                 await session.rollback()
@@ -440,6 +475,8 @@ async def confirm_pending_action(
                     action_uuid,
                 )
             raise
+
+        await session.commit()
 
         return {
             "status": "EXECUTED",
